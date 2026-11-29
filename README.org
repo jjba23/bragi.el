@@ -3,6 +3,8 @@
 #+email: jjbigorra@gmail.com
 #+options: toc:nil
 
+[[./badges/emacs-lisp.svg]] [[./badges/license-mit.svg]]
+
 Bragi is the Norse god of poetry and eloquence, and the skald who welcomes
 a newcomer to Valhöll with a verse. This package is the small half of that:
 a docstring, read as the documentation it is, in the buffer it was written
