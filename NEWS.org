@@ -1,0 +1,36 @@
+#+title: Changelog and News 📰
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil
+
+All notable changes to this project will be documented in this file.
+
+** v1.0.0 (2026-11-29)
+
+*** Added
+
+- *Docstrings, read where they are written.*  The first release is the
+  docstring renderer that grew in [[https://github.com/jjba23/heks-emacs][heks-emacs]] as ~dev-docstring.el~,
+  extracted as a package of its own and renamed: a Javadoc or KDoc comment,
+  a Rust doc comment, a Scheme docstring and an Emacs Lisp docstring are
+  drawn in place, with the prose in italic, code and signatures in the
+  monospace face, and headings and links in colours of their own.  Each
+  language is read the way its own documentation tool reads it -- Javadoc's
+  HTML, ~{@code}~/~{@link}~ and block tags, Texinfo for Scheme, rustdoc's
+  hidden lines and intra-doc links, and the Emacs reader for Emacs Lisp,
+  with ~\[command]~ shown as the key that runs it.
+
+- *Ordinary comments are read too, and the whole thing is configurable.*
+  A comment that is not documentation is drawn with the same reader: its
+  ~//~, ~/* */~ or ~;~ marks go, its Markdown, lists, code and headings are
+  laid out, and a Scheme or Emacs Lisp line of three semicolons is the
+  section heading it writes.  A ~;;;###autoload~ cookie is a directive and
+  is not drawn.  What is read is chosen by ~bragi-languages~,
+  ~bragi-comments~ and ~bragi-comment-languages~, how it looks by the
+  ~bragi-*~ faces, and what it costs by ~bragi-max-size~ and
+  ~bragi-cache-size~.
+
+- *Nothing is written to the buffer.*  A rendering is an overlay with a
+  ~display~ string, cached by the docstring's text and language; point
+  shows the source of the docstring it is in, so editing never sees the
+  rendering and saving never writes it.

@@ -1,0 +1,103 @@
+#+title: bragi.el — docstrings, rendered where they are written 🪶
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil
+
+Bragi is the Norse god of poetry and eloquence, and the skald who welcomes
+a newcomer to Valhöll with a verse. This package is the small half of that:
+a docstring, read as the documentation it is, in the buffer it was written
+in.
+
+A Javadoc or KDoc comment, a Rust doc comment, a Scheme docstring and an
+Emacs Lisp docstring are each written in a syntax of their own -- HTML and
+at-tags, Markdown with rustdoc's scaffolding, Texinfo, or a string the
+reader has to be asked about. Read as source they are harder than the
+documentation they carry. Bragi draws the documentation instead: an overlay
+with a ~display~ string replaces the comment or the string while point is
+elsewhere, and the source comes back the moment point enters it, so editing
+never sees the rendering and saving never writes it.
+
+* What it looks like
+
+- prose in the sans-serif family and in italic -- a docstring is a
+  quotation of the code, not a remark on it -- with headings, code and
+  emphasis upright in colours of their own;
+- a Javadoc/KDoc comment loses its ~/**~, ~ * ~ gutter and ~*/~; its HTML is
+  read as HTML, ~{@code x}~ and ~{@link Target label}~ become code, and
+  ~@param~ / ~@return~ / ~@throws~ blocks become the sections an IDE puts
+  around them;
+- a Scheme docstring loses its quotes, and Texinfo ~@deffn~, ~@itemize~,
+  ~@example~, ~@code~ and ~@var~ become signatures, lists, code blocks and
+  inline markup;
+- a Rust doc comment loses its ~///~ or ~//!~, the ~# ~ scaffolding rustdoc
+  compiles without showing, and the link definitions rustdoc keeps to
+  itself, leaving the Markdown it is written in;
+- an Emacs Lisp docstring is read as the string the reader sees: its
+  escapes decoded, ~\[command]~ shown as the key that runs it and
+  ~\{map}~ as the keys the map holds, and `` `foo' `` or ‘foo’ taken as
+  code;
+- an ordinary comment is read with the same reader: its ~//~, ~/* */~ or
+  ~;~ marks go, its Markdown, lists, code and headings are laid out, and a
+  Scheme or Emacs Lisp line of three semicolons is the section heading it
+  writes. A ~;;;###autoload~ cookie is a directive, not prose, and is left
+  out.
+
+* Installation
+
+With Elpaca:
+
+#+begin_src emacs-lisp
+(use-package bragi
+  :ensure (:host github :repo "jjba23/bragi.el" :branch "main"))
+#+end_src
+
+With ~straight.el~:
+
+#+begin_src emacs-lisp
+(use-package bragi
+  :straight (:host github :repo "jjba23/bragi.el" :branch "main"))
+#+end_src
+
+It needs Emacs 29.1 and [[https://github.com/jrblevin/markdown-mode][markdown-mode]]; the layout is ~gfm-view-mode~'s.
+
+* Usage
+
+~bragi-mode~ is a buffer-local minor mode, and it is turned on where a
+docstring can be written: the Java, Kotlin, Scheme, Rust and Emacs Lisp
+modes, both their classic and tree-sitter variants. Nothing else is
+needed -- opening the file is the whole command. ~M-x bragi-mode~ turns it
+off in a buffer.
+
+What is read is chosen by ~bragi-languages~ (which syntaxes have their
+docstrings read), ~bragi-comments~ (whether ordinary comments are read
+too) and ~bragi-comment-languages~ (in which languages); how it looks by
+the ~bragi-*~ faces, which inherit the fonts and colours of the theme, so
+~M-x customize-face~ is enough to change one; what it costs by
+~bragi-max-size~ (a larger docstring is left as source) and
+~bragi-cache-size~.
+
+* How it works
+
+The rendering is a pure function of the docstring's text, cached by that
+text and the language it was read in, so a comment that has not changed is
+laid out once however often jit-lock asks about it. Only the docstrings in
+the region being fontified are looked at, point shows the source of the
+docstring it is in, a comment edited out of being documentation loses its
+rendering with it, and a rendering that fails leaves the source alone
+rather than half a document. Nothing is ever written to the buffer: what
+is shown is an overlay.
+
+* Tests
+
+#+begin_src sh
+make test    # 56 ERT tests
+make compile # byte-compile
+make lint    # checkdoc
+#+end_src
+
+The rendering tests need ~markdown-mode~ on ~load-path~ and are skipped
+without it.
+
+* License
+
+MIT. See [[file:LICENSE]].
