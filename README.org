@@ -92,7 +92,7 @@ is shown is an overlay.
 #+begin_src sh
 make test    # 56 ERT tests
 make compile # byte-compile
-make lint    # checkdoc
+make lint    # package-lint and checkdoc, as an archive runs them
 #+end_src
 
 The rendering tests need ~markdown-mode~ on ~load-path~ and are skipped

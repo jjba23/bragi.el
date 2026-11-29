@@ -5,6 +5,17 @@
 
 All notable changes to this project will be documented in this file.
 
+** Unreleased
+
+*** Added
+
+- *~make lint~ runs the checks an archive runs.*  The target runs
+  [[https://github.com/purcell/package-lint][package-lint]] -- the headers, the names, the requires, the autoloads --
+  beside the strict ~checkdoc~ it already ran, through ~scripts/lint.el~,
+  and fails the build on either.  The archive contents that say a
+  dependency is installable are fetched once and cached, so only the first
+  run needs the network; the package is clean under both.
+
 ** v1.0.0 (2026-11-29)
 
 *** Added
