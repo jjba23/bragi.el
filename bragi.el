@@ -4,7 +4,7 @@
 
 ;; Author: Josep Bigorra <jjbigorra@gmail.com>
 ;; URL: https://github.com/jjba23/bragi.el
-;; Version: 1.0.2
+;; Version: 1.1.0
 ;; Package-Requires: ((emacs "29.1") (markdown-mode "2.5"))
 ;; Keywords: docs, convenience, languages
 ;; SPDX-License-Identifier: MIT
@@ -14,9 +14,11 @@
 ;; A docstring is written in one syntax and read in another.  A Javadoc or
 ;; KDoc comment is HTML and at-tags around prose; a Scheme docstring is a
 ;; string literal whose prose is often Texinfo; a Rust doc comment is
-;; Markdown with scaffolding rustdoc compiles without showing; an Emacs
-;; Lisp docstring is a string the reader has to be asked about.  Read as
-;; source, all of them are harder than the documentation they carry.
+;; Markdown with scaffolding rustdoc compiles without showing; a Python
+;; docstring is reST or the Google or NumPy style, with the fields of a
+;; signature spread over it; an Emacs Lisp docstring is a string the reader
+;; has to be asked about.  Read as source, all of them are harder than the
+;; documentation they carry.
 ;;
 ;; Bragi renders them in the buffer they are written in: an overlay with a
 ;; `display' string replaces the comment or the string while point is
@@ -38,6 +40,11 @@
 ;;     the examples rustdoc compiles without showing, and the link
 ;;     definitions rustdoc keeps to itself, leaving the Markdown it is
 ;;     written in;
+;;   * a Python docstring loses its quotes and its indentation, its reST
+;;     field lists and its Google- or NumPy-style sections become the
+;;     headings and bullets an IDE shows, its `:class:`Foo`' roles and
+;;     ``double backtick'' literals are read as the code they mark, and its
+;;     doctests are fenced as the sessions they are;
 ;;   * an Emacs Lisp docstring is read as the string the reader sees, with
 ;;     `\[command]' shown as the key that runs it and `foo' quoted the
 ;;     Emacs way taken as code.
@@ -54,6 +61,18 @@
 ;; left as source, and a rendering that fails leaves the source alone
 ;; rather than half a document.
 ;;
+;; Reading is linear in the text, in every language: a pass over a buffer
+;; looks at the lines the syntax puts a docstring on and skips the rest in
+;; one go, and a line is read for what it is before it is ever copied.  A
+;; pass that finds the same docstrings as the one before it keeps their
+;; overlays instead of making them again, which is what makes a buffer whose
+;; text has not changed cost a lookup per docstring.  The cache holds a
+;; fixed number of renderings and forgets the oldest when it is full, so a
+;; module with more docstrings than that does not re-render itself every
+;; time.  Nothing a reader does can end a fontification pass: a docstring
+;; that cannot be read is left as source, and an error is reported once
+;; rather than on every pass over the same text.
+;;
 ;; `markdown-mode' does the layout: the text is read into Markdown and
 ;; shown by `gfm-view-mode', so the renderer is asked for once and the
 ;; answer is what the faces of this package restyle.  Without it nothing is
@@ -69,7 +88,7 @@
   :group 'text
   :prefix "bragi-")
 
-(defconst bragi-version "1.0.2"
+(defconst bragi-version "1.1.0"
   "The version of this package.")
 
 (defcustom bragi-max-size 20000
@@ -79,38 +98,43 @@ where a layout pass should be allowed to take a noticeable amount of time."
   :type 'natnum
   :group 'bragi)
 
-(defcustom bragi-cache-size 128
+(defcustom bragi-cache-size 512
   "How many rendered docstrings are kept.
 The cache is by text, so the entries are whole rendered documents; a
 project that changes its comments often would otherwise keep every version
-of every comment read this session."
+of every comment read this session.  A file may hold more docstrings than
+this -- a library module holds a hundred and more -- and the entry that is
+forgotten is the oldest one, so that a pass over such a file renders what
+does not fit and looks up the rest."
   :type 'natnum
   :group 'bragi)
 
-(defcustom bragi-languages '(jvm scheme rust elisp)
+(defcustom bragi-languages '(jvm scheme rust elisp python)
   "The docstring syntaxes this renders.
 `jvm' is Java and Kotlin, `scheme' is Scheme and Guile, `rust' is Rust,
-`elisp' is Emacs Lisp.  A language left out is left as source, with its
-comments still read when `bragi-comments' says so."
-  :type '(set (const jvm) (const scheme) (const rust) (const elisp))
+`elisp' is Emacs Lisp, and `python' is Python.  A language left out is left
+as source, with its comments still read when `bragi-comments' says so."
+  :type '(set (const jvm) (const scheme) (const rust) (const elisp)
+              (const python))
   :group 'bragi)
 
 (defcustom bragi-comments t
   "Render ordinary comments as well as docstrings.
 A comment that is not documentation -- a `//' run, a `/* ... */' block,
-a Scheme `;' run -- is shown as the Markdown it is written in, with the
-same faces and the same readers: prose in italic, `code' and fenced
-examples in the monospace face, lists and headings laid out.  A comment
-that follows code on its line is left alone, and so is a documentation
-comment, which the docstring readers draw."
+a Scheme `;' run, a Python `#' run -- is shown as the Markdown it is
+written in, with the same faces and the same readers: prose in italic,
+`code' and fenced examples in the monospace face, lists and headings laid
+out.  A comment that follows code on its line is left alone, and so is a
+documentation comment, which the docstring readers draw."
   :type 'boolean
   :group 'bragi)
 
-(defcustom bragi-comment-languages '(jvm scheme rust elisp)
+(defcustom bragi-comment-languages '(jvm scheme rust elisp python)
   "The languages whose ordinary comments are rendered.
 Only read when `bragi-comments' is non-nil; a language left out
 keeps its comments as source."
-  :type '(set (const jvm) (const scheme) (const rust) (const elisp))
+  :type '(set (const jvm) (const scheme) (const rust) (const elisp)
+              (const python))
   :group 'bragi)
 
 (defconst bragi-signature-width 80
@@ -183,9 +207,36 @@ Bold, because the prose around it is already italic.")
       (setq text (string-replace (car entity) (cdr entity) text)))
     text))
 
+(defun bragi--blank-p (line)
+  "Return non-nil when LINE holds nothing but whitespace.
+
+`string-trim' is not used for this: it looks for the whitespace at the end
+of the line with a regexp, which costs a pass over the whole of it, and the
+reader asks whether a line is blank for every line of every docstring."
+  (string-match-p "\\`[ \t\n\r]*\\'" line))
+
 (defun bragi--one-line (text)
   "Return TEXT with its runs of whitespace, newlines included, as one space."
   (replace-regexp-in-string "[ \t\n]+" " " (string-trim text)))
+
+(defun bragi--trim (text)
+  "Return TEXT without the whitespace at its two ends.
+
+`string-trim' looks for the whitespace at the end of the string with a
+regexp, which costs a pass over the whole of it even when there is none;
+a docstring is trimmed on every pass of the reader, and a docstring may be
+long.  The whitespace a line ends with, on the other hand, is one character
+or two, so walking back from the end is what the shape of the text makes
+cheap."
+  (let* ((size (length text))
+         (start (if (string-match "[^ \t\n\r]" text) (match-beginning 0) size))
+         (end size))
+    (while (and (> end start)
+                (memq (aref text (1- end)) '(?\s ?\t ?\n ?\r)))
+      (cl-decf end))
+    (if (and (zerop start) (= end size))
+        text
+      (substring text start end))))
 
 (defun bragi--replace (regexp rep text)
   "Replace REGEXP by REP in TEXT, inserting what REP returns as it is.
@@ -485,7 +536,7 @@ follows it."
              (qualifiers (nth 0 parts))
              (name (or (nth 1 parts) ""))
              (args (or (nth 2 parts) "")))
-        (string-trim
+        (bragi--trim
          (concat (and qualifiers
                       (concat "*" (mapconcat #'identity qualifiers " ") "* "))
                  (format "**`%s`**" (bragi--texinfo-inline name))
@@ -561,7 +612,7 @@ guessed wrong."
           (flush-item)
           (setq item (list (or (match-string 1 line) ""))))
          ((and item
-               (not (string-empty-p (string-trim line)))
+               (not (bragi--blank-p line))
                (not (string-match-p "\\`[ \t]*@" line)))
           ;; The text under a bare `@item' belongs to the item above it.
           (push line item))
@@ -582,7 +633,7 @@ guessed wrong."
          (t (flush-item) (push (bragi--texinfo-inline line) out))))
       (flush-item))
     (bragi--squeeze-blank-lines
-     (string-trim (string-join (nreverse out) "\n")))))
+     (bragi--trim (string-join (nreverse out) "\n")))))
 
 ;;
 ;; ====== Javadoc and KDoc become Markdown ======
@@ -854,6 +905,22 @@ tag that has none.  `@exception' is read as `@throws' and `@returns' as
      ((string-empty-p description) (format "- `%s`" name))
      (t (format "- `%s` — %s" name description)))))
 
+(defun bragi--fence-p (line)
+  "Return non-nil when LINE is the first line of a fenced block of code.
+
+The three characters are looked at where the indentation ends rather than
+matched by a regexp: `[ \t]*' followed by a literal makes the engine retry
+the whole run of spaces, which a line indented by a paragraph is long
+enough to feel."
+  (and line
+       (let* ((size (length line))
+              (index (if (string-match "[^ \t]" line) (match-beginning 0) size)))
+         (and (>= size (+ index 3))
+              (let ((char (aref line index)))
+                (and (memq char '(?` ?~))
+                     (eq (aref line (1+ index)) char)
+                     (eq (aref line (+ index 2)) char)))))))
+
 (defun bragi--squeeze-blank-lines (text)
   "Return TEXT without a run of more than one blank line outside a fence.
 
@@ -863,17 +930,17 @@ is left as it was written, because its blank lines are the code."
   (let ((in-code nil) (blank nil) (out '()))
     (dolist (line (split-string text "\n"))
       (cond
-       ((string-match-p "\\`[ \t]*\\(?:```\\|~~~\\)" line)
+       ((bragi--fence-p line)
         (setq in-code (not in-code)
               blank nil)
         (push line out))
        (in-code (push line out))
-       ((string-empty-p (string-trim line))
+       ((bragi--blank-p line)
         (unless blank (push "" out))
         (setq blank t))
        (t (setq blank nil)
           (push line out))))
-    (string-trim (string-join (nreverse out) "\n"))))
+    (bragi--trim (string-join (nreverse out) "\n"))))
 
 (defun bragi--javadoc-sections (text)
   "Turn the block tags of TEXT into the sections an IDE shows.
@@ -891,7 +958,7 @@ its tags the docstring spreads over a blank line."
              (setq current nil))))
       (dolist (line (split-string text "\n"))
         (cond
-         ((string-match-p "\\`[ \t]*```" line)
+         ((bragi--fence-p line)
           (flush)
           (setq in-code (not in-code))
           (push line body))
@@ -902,7 +969,7 @@ its tags the docstring spreads over a blank line."
              (entry
               (flush)
               (setq current entry))
-             ((and current (not (string-empty-p (string-trim line))))
+             ((and current (not (bragi--blank-p line)))
               ;; A description that wrapped onto the next line belongs to
               ;; the tag above it, not to the prose.
               (setcar (cddr current)
@@ -912,7 +979,7 @@ its tags the docstring spreads over a blank line."
               (push line body)))))))
       (flush))
     (let* ((entries (nreverse entries))
-           (paragraph (string-trim (string-join (nreverse body) "\n")))
+           (paragraph (bragi--trim (string-join (nreverse body) "\n")))
            (groups
             (append
              (delq nil
@@ -957,7 +1024,7 @@ its tags the docstring spreads over a blank line."
                       "\\(```[^\n]*\\)\n\n+" "\\1\n" markdown))
          (before-close (replace-regexp-in-string
                         "\n\n+\\(```\\)" "\n\\1" after-open)))
-    (string-trim before-close)))
+    (bragi--trim before-close)))
 
 ;;
 ;; ====== Comments that are not documentation ======
@@ -973,6 +1040,7 @@ its tags the docstring spreads over a blank line."
   '((jvm :line "//" :open "/*" :close "*/")
     (rust :line "//" :open "/*" :close "*/")
     (scheme :line ";" :open "#|" :close "|#")
+    (python :line "#")
     (elisp :line ";"))
   "How each language begins and ends a comment.")
 
@@ -989,23 +1057,44 @@ and `/*' when what follows is a star or a bang."
       ("/*" (memq next '(?* ?!)))
       (_ nil))))
 
-(defun bragi--comment-marks (line language)
-  "Return the semicolons that begin LINE, a comment of LANGUAGE, or zero."
-  (if (not (memq language '(scheme elisp)))
-      0
-    (let ((text (string-trim-left line)))
-      (if (string-match "\\`\\(;+\\)" text) (length (match-string 1 text)) 0))))
+(defun bragi--comment-line (line language)
+  "Return (MARKS . BODY) for LINE, a line of a comment of LANGUAGE.
 
-(defun bragi--comment-body (line language)
-  "Return LINE, a line of a comment of LANGUAGE, without the marks that begin it."
-  (let ((text (string-trim-left line)))
-    (if (memq language '(scheme elisp))
-        (if (string-match "\\`;+[ \t]*\\(.*\\)\\'" text)
-            (match-string 1 text)
-          text)
-      (if (string-prefix-p "//" text)
-          (string-remove-prefix " " (substring text 2))
-        text))))
+MARKS is how many comment marks begin the line -- the semicolons of a
+Scheme or Emacs Lisp comment, the `#' run of a Python one -- and BODY is
+what the line says without them.  The line is read once for both answers:
+a run of `;;' lines goes on for as long as the comment does, and it is
+read on every fontification pass."
+  (let* ((start (if (string-match "[^ \t]" line) (match-beginning 0) (length line)))
+         (size (length line)))
+    (cond
+     ((memq language '(scheme elisp))
+      (let ((index start))
+        (while (and (< index size) (eq (aref line index) ?\;))
+          (cl-incf index))
+        (let ((marks (- index start)))
+          (if (zerop marks)
+              (cons 0 line)
+            (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
+              (cl-incf index))
+            (cons marks (substring line index))))))
+     ;; A JVM or Rust comment loses its `//' and the one space after it.
+     ((and (<= (+ start 2) size)
+           (string= (substring line start (+ start 2)) "//"))
+      (let ((index (+ start 2)))
+        (when (and (< index size) (eq (aref line index) ?\s))
+          (cl-incf index))
+        (cons 0 (substring line index))))
+     ;; A Python comment may write its mark twice or more, and the run of
+     ;; `#' is the mark of the comment rather than a heading.
+     ((and (< start size) (eq (aref line start) ?#))
+      (let ((index start))
+        (while (and (< index size) (eq (aref line index) ?#))
+          (cl-incf index))
+        (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
+          (cl-incf index))
+        (cons 0 (substring line index))))
+     (t (cons 0 line)))))
 
 (defun bragi--heading-line-p (line)
   "Return non-nil when LINE is a Markdown heading."
@@ -1018,22 +1107,22 @@ and `/*' when what follows is a star or a bang."
          (line (plist-get syntax :line))
          (raw (buffer-substring-no-properties beg end)))
     (if (string-prefix-p line raw)
-        (let* ((lines (split-string raw "\n"))
-               (levels (mapcar (lambda (one)
-                                 (bragi--comment-marks one language))
-                               lines))
+        (let* ((parts (mapcar (lambda (one) (bragi--comment-line one language))
+                              (split-string raw "\n")))
+               (levels (mapcar #'car parts))
                ;; A Guix file writes its whole header with `;;;', and a
                ;; section heading with it too.  The heading is the first line
                ;; of a run only when the run goes on with prose: `;;;' alone
                ;; is the title of a block, and `;;;' on every line is a header.
-               (headings (and (memq language '(scheme elisp))
+               (levels (and (memq language '(scheme elisp)) levels))
+               (headings (and levels
                               (>= (car levels) 3)
-                              (or (= 1 (length lines))
+                              (or (= 1 (length levels))
                                   (cl-some (lambda (n) (< n 3)) (cdr levels)))))
                (out '())
                (index 0))
-          (dolist (one lines)
-            (let* ((text (bragi--comment-body one language))
+          (dolist (part parts)
+            (let* ((text (cdr part))
                    (heading (and headings (= index 0))))
               (when heading
                 (setq text (concat (make-string (max 3 (min 4 (car levels))) ?#)
@@ -1046,7 +1135,7 @@ and `/*' when what follows is a star or a bang."
       (let* ((open (plist-get syntax :open))
              (close (plist-get syntax :close))
              (body (string-remove-suffix close (string-remove-prefix open raw))))
-        (string-trim
+        (bragi--trim
          (string-join
           (mapcar (lambda (one)
                     (if (and (not (memq language '(scheme elisp)))
@@ -1059,9 +1148,9 @@ and `/*' when what follows is a star or a bang."
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
 A JVM or Rust comment is read the way that language's documentation is,
-and a Scheme one as plain prose, where Texinfo's `@' is an ordinary
-character."
-  (if (memq language '(scheme elisp)) 'comment language))
+and a Scheme, Emacs Lisp or Python one as plain prose, where Texinfo's
+`@' is an ordinary character."
+  (if (memq language '(scheme elisp python)) 'comment language))
 
 (defun bragi--comment-cookie-p (start)
   "Return non-nil when the comment that starts at START is a `;;;###' cookie.
@@ -1069,6 +1158,20 @@ character."
 `;;;###if' and its neighbours guard one; they are directives, not prose."
   (string-prefix-p ";;;###" (buffer-substring-no-properties
                             start (min (point-max) (+ start 7)))))
+
+(defun bragi--comment-directive-p (start language)
+  "Return non-nil when the comment at START, in LANGUAGE, is not prose.
+
+An Emacs Lisp `;;;###autoload' cookie is a directive; in Python, the
+`#!/usr/bin/env python' a script begins with says how to run the file and
+the `# -*- coding: utf-8 -*-' beside it how to read it, and neither is
+documentation."
+  (if (eq language 'python)
+      (let ((head (buffer-substring-no-properties
+                   start (min (point-max) (+ start 4)))))
+        (or (string-prefix-p "#!" head)
+            (string-prefix-p "# -*" head)))
+    (bragi--comment-cookie-p start)))
 
 (defun bragi--comment-ranges (beg end)
   "Return the ordinary comment runs between BEG and END, one range each.
@@ -1101,22 +1204,24 @@ documentation comment, are not runs here."
                              (when (forward-comment 1)
                                (skip-chars-backward " \t\n")
                                (point)))))
-              (when (and finish (bragi--comment-cookie-p start))
-                ;; A cookie ends the run it sits in, and is not drawn.
+              (when (and finish (bragi--comment-directive-p start language))
+                ;; A directive ends the run it sits in, and is not drawn.
                 (when run-start (push (cons run-start run-end) ranges))
                 (setq run-start nil)
                 (goto-char finish))
               (when (and finish
-                         (not (bragi--comment-cookie-p start))
+                         (not (bragi--comment-directive-p start language))
                          ;; A comment mark inside a string, or inside a
                          ;; block comment already being read, is neither.
                          ;; `syntax-ppss' runs `syntax-propertize', which
                          ;; moves point: the checks must not leave it moved,
-                         ;; or the loop reads the same comment forever.
-                         (save-excursion (not (nth 3 (syntax-ppss start))))
+                         ;; or the loop reads the same comment forever, and
+                         ;; the two questions are asked of one state.
                          (save-excursion
-                           (let ((inside (nth 8 (syntax-ppss start))))
-                             (or (null inside) (= inside start))))
+                           (let ((state (syntax-ppss start)))
+                             (and (not (nth 3 state))
+                                  (let ((inside (nth 8 state)))
+                                    (or (null inside) (= inside start))))))
                          (bragi--starts-line-p start)
                          (bragi--ends-line-p finish)
                          (not (bragi--documentation-comment-p start marker)))
@@ -1250,32 +1355,882 @@ newer Emacs uses, both become `foo`."
      (lambda (match) (format "`%s`" (match-string 1 match)))
      text)))
 
+;;
+;; ====== Python docstrings ======
+;;
+;; A Python docstring is written in the markup the project that reads it
+;; knows: reST, whose field lists Sphinx turns into the documentation of a
+;; signature, or the Google and NumPy styles, where a section is a title with
+;; the names it holds under it.  Read as source, `:param x:' and `Args:' are
+;; scaffolding; read as documentation, they are the parameters, the return
+;; value and the exceptions an IDE puts around them, and a doctest is the
+;; example it is -- which Markdown would read as a quotation, `>' being a
+;; quotation's mark.
+
+(defconst bragi--python-section-titles
+  '(("args" . "Parameters")
+    ("arguments" . "Parameters")
+    ("parameters" . "Parameters")
+    ("parameters and attributes" . "Parameters")
+    ("keyword args" . "Parameters")
+    ("keyword arguments" . "Parameters")
+    ("other parameters" . "Parameters")
+    ("returns" . "Returns")
+    ("return" . "Returns")
+    ("yields" . "Yields")
+    ("yield" . "Yields")
+    ("raises" . "Raises")
+    ("raise" . "Raises")
+    ("exceptions" . "Raises")
+    ("exception" . "Raises")
+    ("attributes" . "Attributes")
+    ("methods" . "Methods")
+    ("receives" . "Receives")
+    ("example" . "Example")
+    ("examples" . "Examples")
+    ("note" . "Note")
+    ("notes" . "Notes")
+    ("warning" . "Warning")
+    ("warnings" . "Warnings")
+    ("tip" . "Tip")
+    ("todo" . "Todo")
+    ("see also" . "See also")
+    ("references" . "References"))
+  "The section a Google- or NumPy-style title names, by the title.
+
+The names are looked up without case, so `Args:' and `args' are the same
+section.")
+
+(defconst bragi--python-item-sections
+  '("Parameters" "Returns" "Yields" "Raises" "Attributes" "Methods" "Receives")
+  "The sections whose body is a list of names and what each of them says.")
+
+(defconst bragi--python-section-order
+  '("Parameters" "Returns" "Yields" "Raises" "Attributes")
+  "The sections an IDE puts first, in the order it puts them.")
+
+(defconst bragi--python-fields
+  '((param "Parameters" item) (parameter "Parameters" item)
+    (arg "Parameters" item) (argument "Parameters" item)
+    (key "Parameters" item) (keyword "Parameters" item)
+    (kwarg "Parameters" item) (kwparam "Parameters" item)
+    (type "Parameters" type) (paramtype "Parameters" type)
+    (returns "Returns" value) (return "Returns" value)
+    (rtype "Returns" type)
+    (yields "Yields" value) (yield "Yields" value) (ytype "Yields" type)
+    (raises "Raises" item) (raise "Raises" item) (except "Raises" item)
+    (exception "Raises" item)
+    (ivar "Attributes" item) (cvar "Attributes" item) (var "Attributes" item)
+    (vartype "Attributes" type)
+    (example "Example" prose) (examples "Examples" prose)
+    (note "Note" prose) (notes "Notes" prose)
+    (warning "Warning" prose) (warnings "Warnings" prose)
+    (tip "Tip" prose) (important "Important" prose)
+    (attention "Attention" prose) (caution "Caution" prose)
+    (danger "Danger" prose) (error "Error" prose) (hint "Hint" prose)
+    (todo "Todo" prose) (seealso "See also" prose)
+    (versionadded "Version added" prose)
+    (versionchanged "Version changed" prose)
+    (deprecated "Deprecated" prose) (author "Author" prose)
+    (copyright "Copyright" prose) (license "License" prose)
+    (meta "Meta" hidden))
+  "The section a reST field list marker becomes, and how its text is read.
+
+An `item' is a name and what it says -- a parameter, an exception -- a
+`type' is the type of the item it belongs to, a `value' is what the
+function returns or yields, `prose' is text shown as it is written, and
+`hidden' is a note to Sphinx that is not documentation.")
+
+(defconst bragi--python-roles
+  '(("func" . code) ("class" . code) ("meth" . code) ("mod" . code)
+    ("attr" . code) ("data" . code) ("const" . code) ("exc" . code)
+    ("obj" . code) ("any" . code) ("classmethod" . code)
+    ("staticmethod" . code) ("property" . code) ("envvar" . code)
+    ("option" . code) ("command" . code) ("file" . code) ("samp" . code)
+    ("kbd" . code) ("guilabel" . code) ("program" . code) ("token" . code)
+    ("mimetype" . code) ("makevar" . code) ("term" . code)
+    ("numref" . code) ("literal" . code) ("math" . code)
+    ("doc" . label) ("ref" . label) ("download" . label)
+    ("emphasis" . emphasis) ("strong" . strong) ("bold" . strong)
+    ("subscript" . plain) ("superscript" . plain)
+    ("pep" . pep) ("rfc" . rfc))
+  "The reST roles a docstring writes, and how each is shown.
+
+A `code' role names code, a `label' role names something the reader is
+shown the name of, `emphasis' and `strong' are the two kinds of emphasis,
+`plain' is the text with no mark around it, and `pep' and `rfc' point at
+the document they name.")
+
+(defconst bragi--python-directives
+  '(("code-block" . code) ("code" . code) ("sourcecode" . code)
+    ("highlight" . ignore)
+    ("note" . admonition) ("warning" . admonition) ("tip" . admonition)
+    ("important" . admonition) ("attention" . admonition)
+    ("caution" . admonition) ("danger" . admonition) ("error" . admonition)
+    ("hint" . admonition) ("seealso" . admonition) ("todo" . admonition)
+    ("admonition" . admonition)
+    ("versionadded" . version) ("versionchanged" . version)
+    ("deprecated" . version))
+  "The reST directives a docstring writes, and what each is shown as.
+
+A directive this does not know is shown by its name, with the block under
+it read as the prose it holds: what it means is the project's business, and
+showing it wrong is worse than showing it.")
+
+(defconst bragi--python-field-re
+  "\\`:\\([a-zA-Z][a-zA-Z0-9_-]*\\)\\(?:[ \t]+\\([^:\n]+\\)\\)?:[ \t]*\\(.*\\)\\'"
+  "A line of a reST field list, and the three parts of it.
+
+The first group is the marker, the second the name the field is about --
+a parameter, an exception -- and the third what the field says.")
+
+(defun bragi--python-indent (line)
+  "Return the width of the indentation LINE begins with."
+  (if (string-match "\\`[ \t]*" line) (match-end 0) 0))
+
+(defun bragi--python-unindent (lines)
+  "Return LINES with the indentation that all of them share taken off."
+  (let* ((indents (delq nil
+                        (mapcar (lambda (line)
+                                  (unless (bragi--blank-p line)
+                                    (bragi--python-indent line)))
+                                lines)))
+         (common (if indents (apply #'min indents) 0)))
+    (mapcar (lambda (line)
+              (if (>= (length line) common)
+                  (substring line common)
+                line))
+            lines)))
+
+(defun bragi--python-take-block (lines indent)
+  "Return (BLOCK . REST) for LINES, the lines indented more than INDENT.
+
+A blank line inside the block belongs to it; the blank ones that end it
+do not, and are given back in REST."
+  (let ((block '())
+        (rest lines))
+    (while (and rest
+                (let ((line (car rest)))
+                  (or (bragi--blank-p line)
+                      (> (bragi--python-indent line) indent))))
+      (push (car rest) block)
+      (setq rest (cdr rest)))
+    ;; BLOCK is in reverse, so its blank ends are at its front: they go back
+    ;; to REST in one pass, which is what keeps a long block linear.
+    (while (and block (bragi--blank-p (car block)))
+      (setq rest (cons (car block) rest))
+      (setq block (cdr block)))
+    (cons (nreverse block) rest)))
+
+(defun bragi--python-take-section (lines indent)
+  "Return (BLOCK . REST) for LINES, the body of the section at INDENT.
+
+A NumPy-style section ends where the next one begins: at a title written
+at INDENT or above, with a rule under it or a colon after it."
+  (let ((block '())
+        (rest lines)
+        (done nil))
+    (while (and rest (not done))
+      (let ((line (car rest)))
+        (if (and (not (bragi--blank-p line))
+                 (or (bragi--python-google-title line)
+                     (and (<= (bragi--python-indent line) indent)
+                          (bragi--python-numpy-title line)
+                          (bragi--python-rule-p (car (cdr rest))))))
+            (setq done t)
+          (push line block)
+          (setq rest (cdr rest)))))
+    (while (and block (bragi--blank-p (car block)))
+      (setq rest (cons (car block) rest))
+      (setq block (cdr block)))
+    (cons (nreverse block) rest)))
+
+(defun bragi--python-rule-p (line)
+  "Return non-nil when LINE is the rule a NumPy-style title is written over."
+  (and line
+       (string-match-p "\\`[-=]\\{3,\\}[ \t]*\\'" (string-trim-left line))))
+
+(defun bragi--python-section (name)
+  "Return the section NAME names, or nil when no section goes by it.
+
+The names are looked up without case, which is done on the name rather
+than on every entry of the table: a docstring has a line for every one of
+its sections, and `assoc-string' compares each of them the slow way."
+  (let ((text (string-trim name)))
+    (or (cdr (assoc (downcase text) bragi--python-section-titles))
+        (cdr (assoc text bragi--python-section-titles)))))
+
+(defun bragi--python-google-title (line)
+  "Return the section LINE, a Google-style title, names, or nil.
+
+A Google-style title is the name of a section and the colon after it, on a
+line of its own.  The indentation is taken off before the name is read: a
+pattern that begins with a run of blanks makes the regexp engine retry
+every blank of it, and a docstring line may be indented by a paragraph."
+  (let ((text (string-trim-left line)))
+    (when (string-match "\\`\\([A-Za-z][A-Za-z ]*\\):[ \t]*\\'" text)
+      (bragi--python-section (match-string 1 text)))))
+
+(defun bragi--python-numpy-title (line)
+  "Return the section LINE, a NumPy-style title, names, or nil.
+
+A NumPy-style title is the name of a section on a line of its own, with a
+rule of dashes or of equals signs under it."
+  (let ((text (string-trim-left line)))
+    (when (string-match "\\`\\([A-Za-z][A-Za-z ]*\\)[ \t]*\\'" text)
+      (bragi--python-section (match-string 1 text)))))
+
+(defun bragi--python-field-line (line)
+  "Return LINE as the plist of a reST field, or nil when it is not one.
+
+A line that begins with a role -- `:class:`Foo`' -- is prose and not a
+field: a field says something after its marker, and a role is written into
+the sentence around it.  A marker this package knows is a field whatever
+follows it, since `:example: ``x`' is one."
+  (when (string-match bragi--python-field-re (string-trim-left line))
+    (let* ((keyword (intern (downcase (match-string 1 line))))
+           (name (match-string 2 line))
+           (description (match-string 3 line)))
+      (unless (and (null name)
+                   (string-prefix-p "`" description)
+                   (null (assoc keyword bragi--python-fields)))
+        (list :keyword keyword
+              :name (and name (string-trim name))
+              :description (string-trim description))))))
+
+(defun bragi--python-field-entries (text)
+  "Return the reST fields of TEXT, one plist each, in the order written.
+
+The lines indented under a field are the rest of what it says, which is
+how a field list wrapped by hand is written."
+  (let ((lines (split-string text "\n"))
+        (entries '()))
+    (while lines
+      (let ((line (car lines)))
+        (if (not (bragi--python-field-line line))
+            (pop lines)
+          (let* ((field (bragi--python-field-line line))
+                 (taken (progn
+                          (pop lines)
+                          (bragi--python-take-block
+                           lines (bragi--python-indent line))))
+                 (rest (string-join (bragi--python-unindent (car taken)) "\n")))
+            (setq lines (cdr taken))
+            (push (plist-put field :description
+                             (string-trim
+                              (concat (plist-get field :description)
+                                      (if (string-empty-p (string-trim rest))
+                                          ""
+                                        (concat "\n" rest)))))
+                  entries)))))
+    (nreverse entries)))
+
+(defun bragi--python-field-types (entries)
+  "Return the types the `type' fields of ENTRIES give, by what they type.
+
+The key is the section the field belongs to and the name of what it types,
+or that section and nil for what a function returns or yields: `:type x:
+int' and `:rtype: int' are how a reST docstring says `x: int' and `->
+int'."
+  (let ((types (make-hash-table :test #'equal)))
+    (dolist (entry entries)
+      (let* ((keyword (plist-get entry :keyword))
+             (field (assoc keyword bragi--python-fields)))
+        (when (eq (nth 2 field) 'type)
+          (puthash (if (memq keyword '(rtype ytype))
+                       (list (nth 1 field) nil)
+                     (list (nth 1 field) (plist-get entry :name)))
+                   (plist-get entry :description)
+                   types))))
+    types))
+
+(defun bragi--python-field-title (keyword)
+  "Return the section title of the reST field list KEYWORD."
+  (or (nth 1 (assoc keyword bragi--python-fields))
+      (capitalize (symbol-name keyword))))
+
+(defun bragi--python-item (name type description)
+  "Return NAME, its TYPE and its DESCRIPTION as the bullet a section shows.
+
+A name that already carries the markup of code -- a type the docstring
+writes as `:class:`str`' -- is shown as that markup reads, and is not
+wrapped in a second pair of backticks."
+  (let* ((description (string-trim (or description "")))
+         (type (and type (bragi--python-inline (string-trim type))))
+         (type (and type (not (string-empty-p type)) type))
+         (name (and name (bragi--python-inline (string-trim name))))
+         (label (unless (null name)
+                  (if (string-match-p "`" name) name (format "`%s`" name)))))
+    (cond
+     ((and (null name) (string-empty-p description)) nil)
+     ((null name) description)
+     ((string-empty-p description)
+      (concat "- " label (if type (format " (*%s*)" type) "")))
+     (t (concat "- " label
+                (if type (format " (*%s*)" type) "")
+                " — " description)))))
+
+(defun bragi--python-field-part (entry types)
+  "Return (TITLE KIND MARKDOWN) for ENTRY, a reST field, or nil when hidden.
+
+TYPES is what `bragi--python-field-types' answered for the docstring: the
+type the fields give for a name, or for what the function returns.  KIND is
+`item' when the text is a bullet, `prose' when it is the text of the
+section as it is written."
+  (let* ((keyword (plist-get entry :keyword))
+         (field (assoc keyword bragi--python-fields))
+         (kind (nth 2 field))
+         (title (bragi--python-field-title keyword))
+         (name (plist-get entry :name))
+         (description (bragi--python-join
+                       (split-string (or (plist-get entry :description) "")
+                                     "\n"))))
+    (cond
+     ((memq kind '(hidden type)) nil)
+     ((eq kind 'prose) (list title 'prose description))
+     ((eq kind 'value)
+      (list title 'item (bragi--python-item (gethash (list title nil) types)
+                                           nil description)))
+     ((eq kind 'item)
+      (list title 'item (bragi--python-item name
+                                           (gethash (list title name) types)
+                                           description)))
+     ;; A field this does not know still gets a section, so that no
+     ;; `:tag:' is left standing in the prose.
+     (t (list title 'prose description)))))
+
+(defun bragi--python-join (lines)
+  "Return LINES, the text written under a name, as one description.
+
+A line that is not blank continues the paragraph above it: a sentence
+wrapped by hand is one sentence, and Markdown would break it at the
+newline rather than at the space the newline stands for.  A fenced block of
+code is left with the lines it is written in."
+  (let ((in-code nil)
+        (words nil)
+        (code '())
+        (out '()))
+    (dolist (line (bragi--python-inline-lines (bragi--python-unindent lines)))
+      (cond
+       (in-code
+        (push line code)
+        (when (bragi--fence-p line)
+          (setq in-code nil)
+          (push (string-join (nreverse code) "\n") out)
+          (setq code nil)))
+       ((bragi--fence-p line)
+        (when words
+          (push (string-join (nreverse words) " ") out)
+          (setq words nil))
+        (setq in-code t)
+        (push line code))
+       ((bragi--blank-p line)
+        (when words
+          (push (string-join (nreverse words) " ") out)
+          (setq words nil)))
+       (t (push (bragi--trim line) words))))
+    (when words (push (string-join (nreverse words) " ") out))
+    (when code (push (string-join (nreverse code) "\n") out))
+    (bragi--trim (string-join (nreverse out) "\n\n"))))
+
+(defun bragi--python-item-chunks (lines)
+  "Return LINES, the names of a section and their text, one chunk each.
+
+A line at the indentation the block shares begins a name; the lines under
+it, indented further, are what that name says."
+  (let ((chunks '())
+        (current '())
+        (in-code nil))
+    (dolist (line (bragi--python-unindent lines))
+      (cond
+       ((bragi--fence-p line)
+        (setq in-code (not in-code))
+        (push line current))
+       (in-code (push line current))
+       ((bragi--blank-p line)
+        (when current (push line current)))
+       ((zerop (bragi--python-indent line))
+        (when current (push (nreverse current) chunks))
+        (setq current (list line)))
+       (t (push line current))))
+    (when current (push (nreverse current) chunks))
+    (nreverse chunks)))
+
+(defun bragi--python-item-chunk (chunk style)
+  "Return CHUNK, one name and what it says, as the bullet a section shows.
+
+STYLE is `google' when the name and its type share the line with the text
+-- `x (int): the x' -- and `numpy' when the type is written after the name
+and the text indented under it."
+  (let ((head (car chunk))
+        (rest (cdr chunk))
+        (name nil)
+        (type nil)
+        (text ""))
+    (cond
+     ((eq style 'google)
+      (if (not (string-match "\\`\\(.*?\\)[ \t]*:[ \t]*\\(.*\\)\\'"
+                            (string-trim-left head)))
+          ;; A section that says what it holds in a sentence rather than in
+          ;; a `name: text' line is the prose it is written as.
+          (bragi--python-join chunk)
+        (let ((label (match-string 1 head)))
+          (setq text (match-string 2 head))
+          (if (string-match "\\`\\(.*?\\)[ \t]*(\\(.*\\))[ \t]*\\'" label)
+              (setq name (string-trim (match-string 1 label))
+                    type (string-trim (match-string 2 label)))
+            (setq name (string-trim label)))
+          (bragi--python-item name type
+                              (bragi--python-join
+                               (if (string-empty-p (string-trim text))
+                                   rest
+                                 (cons text rest)))))))
+     (t
+      (let ((line (string-trim head)))
+        (if (string-match "\\`\\([^:]+\\)[ \t]*:[ \t]*\\(.*\\)\\'" line)
+            (setq name (string-trim (match-string 1 line))
+                  type (string-trim (match-string 2 line)))
+          (setq name line))
+        (bragi--python-item name type (bragi--python-join rest)))))))
+
+(defun bragi--python-section-body (title style lines)
+  "Return the body of the TITLE section, written in STYLE, as Markdown.
+
+STYLE is `google', `numpy' or `prose', and LINES is the body as it is
+written.  A section whose names are what it holds is read as the bullets an
+IDE shows; any other section is the text it is written as."
+  (if (and (not (eq style 'prose))
+           (member title bragi--python-item-sections))
+      (string-join (delq nil (mapcar (lambda (chunk)
+                                       (bragi--python-item-chunk chunk style))
+                                     (bragi--python-item-chunks lines)))
+                   "\n")
+    (bragi--trim
+     (string-join (bragi--python-inline-lines (bragi--python-unindent lines))
+                  "\n"))))
+
+(defun bragi--python-section-part (title style lines)
+  "Return (TITLE KIND MARKDOWN) for the section TITLE, written in STYLE.
+
+STYLE is what `bragi--python-section-body' reads LINES with; KIND is `item'
+when the body is the list of names the section holds, and `prose' when it
+is the text of the section as it is written."
+  (list title
+        (if (and (not (eq style 'prose))
+                 (member title bragi--python-item-sections))
+            'item
+          'prose)
+        (bragi--python-section-body title style lines)))
+
+(defun bragi--python-role-text (target)
+  "Return TARGET, the text of a reST role, as the reader is shown it.
+
+Sphinx reads a leading `~' as the request for the last part of a dotted
+name, and a name written with ` <where it points}' as the name alone."
+  (let ((text (string-trim target)))
+    (when (string-match "\\`\\(.+?\\)[ \t]*<\\(.*\\)>\\'" text)
+      (setq text (string-trim (match-string 1 text))))
+    (when (string-prefix-p "~" text)
+      (setq text (string-remove-prefix "~" text))
+      (when (string-match "\\([^.]+\\)\\'" text)
+        (setq text (match-string 1 text))))
+    text))
+
+(defun bragi--python-role (match)
+  "Return MATCH, a reST inline role, as the Markdown that shows it."
+  (let* ((role (match-string 1 match))
+         (target (match-string 2 match))
+         (name (downcase (car (last (split-string role ":")))))
+         (kind (or (cdr (assoc name bragi--python-roles)) 'code))
+         (text (bragi--python-role-text (substring target 1 -1))))
+    (pcase kind
+      ('label text)
+      ('plain text)
+      ('emphasis (format "*%s*" text))
+      ('strong (format "**%s**" text))
+      ('pep (if (string-match "\\`[0-9]+\\'" text)
+                (format "[PEP %s](https://peps.python.org/pep-%04d/)"
+                        text (string-to-number text))
+              (format "PEP %s" text)))
+      ('rfc (if (string-match "\\`[0-9]+\\'" text)
+                (format "[RFC %s](https://www.rfc-editor.org/rfc/rfc%d.html)"
+                        text (string-to-number text))
+              (format "RFC %s" text)))
+      (_ (format "`%s`" text)))))
+
+(defun bragi--python-inline (line)
+  "Return LINE with the reST inline markup of it turned into Markdown.
+
+A role -- `:class:`Foo`' -- is read as the code or the name it marks, an
+inline literal -- ```Foo`' -- as the code it holds, and a reference as the
+text and the target it is written with.  The `*emphasis*' and
+`**strong**' of reST are the Markdown ones already.  A line with no
+backquote in it holds none of them, and is returned as it is: most of the
+prose of a docstring is that line."
+  (if (not (string-search "`" line))
+      line
+    (let ((case-fold-search nil))
+      (setq line (bragi--replace
+                  ":\\([a-zA-Z][a-zA-Z0-9_.:+-]*\\):\\(`[^`\n]*`\\)"
+                  #'bragi--python-role line))
+      (setq line (bragi--replace
+                  "``\\([^`\n]+\\)``"
+                  (lambda (match) (format "`%s`" (match-string 1 match)))
+                  line))
+      (bragi--replace
+       "`\\([^`\n]+\\)`__?"
+       (lambda (match)
+         (let ((text (string-trim (match-string 1 match))))
+           (if (string-match "\\`\\(.+?\\)[ \t]*<\\(.+\\)>\\'" text)
+               (format "[%s](%s)"
+                       (string-trim (match-string 1 text))
+                       (string-trim (match-string 2 text)))
+             (format "`%s`" text))))
+       line))))
+
+(defun bragi--python-inline-lines (lines)
+  "Return LINES with the inline markup of the prose in them read as Markdown.
+
+A fenced block in LINES is code, and is left as it is written."
+  (let ((in-code nil)
+        (out '()))
+    (dolist (line lines)
+      (cond
+       ((bragi--fence-p line)
+        (setq in-code (not in-code))
+        (push line out))
+       (in-code (push line out))
+       (t (push (bragi--python-inline line) out))))
+    (nreverse out)))
+
+(defun bragi--python-code-info (argument)
+  "Return the info string of a fence for ARGUMENT, a directive's.
+
+`.. code-block:: python' names the language of the code under it; a
+directive with no language, or with one that is not a language -- `default',
+`guess' -- leaves the fence without one."
+  (let ((language (string-trim (or (car (split-string argument)) ""))))
+    (cond
+     ((member language '("py" "python3")) "python")
+     ((member language '("" "default" "guess" "none")) "")
+     (t language))))
+
+(defun bragi--python-quote (column title text lines)
+  "Return the lines of a Markdown quotation, written at COLUMN.
+
+TITLE is the name of the admonition, in bold, TEXT what the directive says
+beside it, and LINES the block under it, each line of the quotation begun
+with `>' and written where the directive it comes from is, so that a
+quotation inside a section stays inside it."
+  (let ((indent (make-string column ?\s)))
+    (cons (concat indent "> **" title "**"
+                  (if (string-empty-p (string-trim text))
+                      ""
+                    (concat " — " text)))
+          (mapcar (lambda (line)
+                    (concat indent
+                            (if (bragi--blank-p line)
+                                ">"
+                              (concat "> " (bragi--trim line)))))
+                  lines))))
+
+(defun bragi--python-version-line (column name version)
+  "Return the line a reST version directive is shown as.
+
+COLUMN is where the directive is written, NAME which of the three it is,
+and VERSION what it marks: `.. versionadded:: 1.2' becomes a line of its
+own, and `.. versionchanged::' and `.. deprecated::' the two beside it."
+  (concat (make-string column ?\s)
+          (let ((version (string-trim version)))
+            (pcase name
+              ("versionadded" (format "**Added in version %s.**" version))
+              ("versionchanged" (format "**Changed in version %s.**" version))
+              (_ (format "**Deprecated since version %s.**" version))))))
+
+(defun bragi--python-literals (text)
+  "Return TEXT with its reST literal blocks and directives read as Markdown.
+
+A paragraph that ends in two colons has a block of code under it: the
+colons are the one the sentence needs and the indented lines are the code,
+which is fenced.  `.. code-block:: python' opens the same block, an
+admonition becomes the quotation it is, and a version marker a line of its
+own."
+  (let ((lines (split-string text "\n"))
+        (out '())
+        (indent nil)
+        (in-code nil))
+    (while lines
+      (let ((line (pop lines)))
+        (cond
+         ;; The block of code a `::' or a `.. code-block::' opened ends
+         ;; where the indentation goes back.
+         ((and indent
+               (not (bragi--blank-p line))
+               (<= (bragi--python-indent line) indent))
+          (if (bragi--fence-p (car out))
+              ;; The block the fence opened holds no code at all: the fence
+              ;; says less than nothing, and goes with it.
+              (pop out)
+            (while (and out (bragi--blank-p (car out)))
+              (pop out))
+            ;; The fence is written where the paragraph it follows is, so
+            ;; that a block inside a section stays inside it.
+            (push (concat (make-string indent ?\s) "```") out))
+          (setq indent nil)
+          (push line lines))
+         (indent
+          ;; A blank line right under the fence is not code either.
+          (unless (and (bragi--blank-p line)
+                       (bragi--fence-p (car out)))
+            (push line out)))
+         (in-code
+          (push line out)
+          (when (bragi--fence-p line)
+            (setq in-code nil)))
+         ((bragi--fence-p line)
+          (setq in-code t)
+          (push line out))
+         ((string-match "\\`\\.\\. \\([a-zA-Z-]+\\)::[ \t]*\\(.*\\)\\'"
+                        (string-trim-left line))
+          (let* ((name (downcase (match-string 1 line)))
+                 (argument (string-trim (match-string 2 line)))
+                 (kind (cdr (assoc-string name bragi--python-directives)))
+                 (column (bragi--python-indent line)))
+            (pcase kind
+              ('code
+               (push (concat (make-string column ?\s) "```"
+                             (bragi--python-code-info argument))
+                     out)
+               (setq indent column))
+              ('ignore nil)
+              ((or 'admonition 'version)
+               (let ((taken (bragi--python-take-block lines column)))
+                 (setq lines (cdr taken))
+                 (if (eq kind 'admonition)
+                     (dolist (one (bragi--python-quote
+                                   column
+                                   (if (string= name "admonition")
+                                       (or (car (split-string argument)) "Note")
+                                     (capitalize name))
+                                   (if (string= name "admonition") "" argument)
+                                   (car taken)))
+                       (push one out))
+                   (push (bragi--python-version-line column name argument) out)
+                   (push "" out)
+                   (dolist (one (bragi--python-unindent (car taken)))
+                     (push one out)))))
+              (_
+               (let ((taken (bragi--python-take-block lines column)))
+                 (setq lines (cdr taken))
+                 (push (concat (make-string column ?\s)
+                               "**" (capitalize name) ":**"
+                               (if (string-empty-p argument)
+                                   ""
+                                 (concat " " argument)))
+                       out)
+                 (dolist (one (car taken)) (push one out)))))))
+         ;; `::' at the end of a paragraph introduces the code under it.
+         ((string-match "\\`\\(.*?\\)::[ \t]*\\'" (string-trim-left line))
+          (let ((phrase (string-trim-right (match-string 1 line)))
+                (column (bragi--python-indent line)))
+            (unless (string-empty-p phrase)
+              (push (concat (make-string column ?\s) phrase ":") out))
+            (push (concat (make-string column ?\s) "```") out)
+            (setq indent column)))
+         (t (push line out)))))
+    (when indent
+      (if (bragi--fence-p (car out))
+          (pop out)
+        (while (and out (bragi--blank-p (car out)))
+          (pop out))
+        (push (concat (make-string indent ?\s) "```") out)))
+    (string-join (nreverse out) "\n")))
+
+(defun bragi--python-doctests (text)
+  "Return TEXT with the doctest examples in it fenced as code.
+
+A line that begins with `>>>' is a session with the interpreter and the
+lines under it what it printed, up to the blank line that ends the
+session; Markdown reads the `>' as a quotation, so the block is fenced and
+read as the code it is."
+  (let ((in-code nil)
+        (doctest nil)
+        (out '()))
+    (dolist (line (split-string text "\n"))
+      (cond
+       (doctest
+        (if (bragi--blank-p line)
+            (progn (push (concat doctest "```") out)
+                   (setq doctest nil)
+                   (push line out))
+          (push line out)))
+       ((bragi--fence-p line)
+        (setq in-code (not in-code))
+        (push line out))
+       ((and (not in-code) (string-match "\\`\\([ \t]*\\)>>>" line))
+        (setq doctest (match-string 1 line))
+        (push (concat doctest "```pycon") out)
+        (push line out))
+       (t (push line out))))
+    (when doctest (push (concat doctest "```") out))
+    (string-join (nreverse out) "\n")))
+
+(defun bragi--python-sections (text)
+  "Return TEXT with its reST field lists and its sections read as Markdown.
+
+The prose comes first, then the sections, the parameters first: a reST
+field list -- `:param x:', `:returns:', `:raises ValueError:' -- is read
+the way Sphinx reads it, a Google-style section is a title with an indented
+list of names under it, and a NumPy-style one the same title over a rule.
+A section is headed once however many times the docstring writes it."
+  (let* ((types (bragi--python-field-types (bragi--python-field-entries text)))
+         (lines (split-string text "\n"))
+         (parts '())
+         (body '())
+         (prose '())
+         (in-code nil))
+    (cl-labels
+        ((flush ()
+           (let ((chunk (bragi--trim
+                         (string-join (bragi--python-inline-lines
+                                       (nreverse prose))
+                                      "\n"))))
+             (setq prose nil)
+             (unless (string-empty-p chunk) (push chunk body)))))
+      (while lines
+        (let ((line (pop lines)))
+          (cond
+           ((bragi--fence-p line)
+            (setq in-code (not in-code))
+            (push line prose))
+           (in-code (push line prose))
+           ;; A NumPy-style section: a title with a rule under it.
+           ((and (bragi--python-numpy-title line)
+                 (bragi--python-rule-p (car lines)))
+            (flush)
+            (let ((title (bragi--python-numpy-title line))
+                  (column (bragi--python-indent line)))
+              (pop lines)
+              (let ((taken (bragi--python-take-section lines column)))
+                (setq lines (cdr taken))
+                (push (bragi--python-section-part title 'numpy (car taken))
+                      parts))))
+           ;; A Google-style section: a title and the colon after it.
+           ((bragi--python-google-title line)
+            (flush)
+            (let* ((title (bragi--python-google-title line))
+                   (column (bragi--python-indent line))
+                   (taken (bragi--python-take-block lines column)))
+              (setq lines (cdr taken))
+              (push (bragi--python-section-part title 'google (car taken))
+                    parts)))
+           ;; A reST field list: `:param x:' and its neighbours.
+           ((bragi--python-field-line line)
+            (flush)
+            (let* ((entry (bragi--python-field-line line))
+                   (column (bragi--python-indent line))
+                   (taken (bragi--python-take-block lines column))
+                   (rest (string-join
+                          (bragi--python-unindent (car taken)) "\n"))
+                   (part (bragi--python-field-part
+                          (plist-put entry :description
+                                     (string-trim
+                                      (concat (plist-get entry :description)
+                                              (if (string-empty-p
+                                                   (string-trim rest))
+                                                  ""
+                                                (concat "\n" rest)))))
+                          types)))
+              (setq lines (cdr taken))
+              (when part (push part parts))))
+           (t (push line prose)))))
+      (flush))
+    (setq parts (nreverse parts))
+    (bragi--python-group-sections parts (nreverse body))))
+
+(defun bragi--python-group-sections (parts body)
+  "Return PARTS, the sections of a docstring, as the Markdown they make.
+
+BODY is the prose that came before them.  The parts are gathered by title
+once, in the order they were written: a docstring may name a thousand
+fields, and looking for each title's parts in the whole list would be a
+thousand passes over it."
+  (let ((groups (make-hash-table :test #'equal))
+        (seen (make-hash-table :test #'equal))
+        (order '()))
+    (dolist (part parts)
+      (unless (gethash (car part) seen)
+        (puthash (car part) t seen)
+        (push (car part) order))
+      (puthash (car part) (cons part (gethash (car part) groups)) groups))
+    (let* ((order (append (delq nil (mapcar (lambda (title)
+                                              (and (gethash title seen) title))
+                                            bragi--python-section-order))
+                          (delq nil (mapcar (lambda (title)
+                                              (unless (member title
+                                                              bragi--python-section-order)
+                                                title))
+                                            (nreverse order)))))
+           (paragraph (bragi--trim (string-join body "\n\n"))))
+      (string-join
+       (delq nil
+             (cons (unless (string-empty-p paragraph) paragraph)
+                   (mapcar (lambda (title)
+                             (let ((chunks (reverse (gethash title groups))))
+                               (unless (null chunks)
+                                 (format "### %s\n\n%s"
+                                         title
+                                         (string-join
+                                          (mapcar #'caddr chunks)
+                                          (if (cl-every (lambda (part)
+                                                          (eq (nth 1 part) 'item))
+                                                        chunks)
+                                              "\n"
+                                            "\n\n"))))))
+                           order)))
+       "\n\n"))))
+
+(defun bragi--python-to-markdown (text)
+  "Turn the reST, Google or NumPy documentation in TEXT into Markdown.
+
+The literal blocks and the directives are read first, so that a doctest
+inside one of them is code and not a session to fence; then the doctests,
+then the sections, which is the order in which each pass needs the text
+the one before it wrote."
+  (bragi--squeeze-blank-lines
+   (bragi--python-sections
+    (bragi--python-doctests
+     (bragi--python-literals text)))))
+
 (defun bragi--normalize (text &optional language)
   "Return TEXT as the Markdown a rendered docstring reads.
 
-LANGUAGE, `jvm', `scheme' or `rust', is the syntax the buffer writes
-docstrings in (see `bragi--language').  With it, a Javadoc or
-KDoc comment is read as one however little syntax it uses -- a KDoc of
+LANGUAGE, `jvm', `scheme', `rust', `elisp' or `python', is the syntax the
+buffer writes docstrings in (see `bragi--language').  With it, a Javadoc
+or KDoc comment is read as one however little syntax it uses -- a KDoc of
 nothing but Markdown still has its `[references]' read as code -- a
 Scheme docstring is read as Texinfo only when it is written as Texinfo,
-and a Rust one is read as Markdown, with the lines rustdoc compiles
-without showing and the links it resolves read the way it reads them.
+a Rust one is read as Markdown, with the lines rustdoc compiles without
+showing and the links it resolves read the way it reads them, and a Python
+one has its field lists and its sections read as the headings and bullets
+an IDE shows.
 With no LANGUAGE the text itself decides, and anything else passes
 through.  The entities a server escaped are turned back into characters
 last, after the markup around them has been read, so that `&lt;T&gt;' is
 a type and not a tag."
   (let* ((text (substring-no-properties text))
-         (texinfo (and (not (memq language '(jvm rust comment elisp)))
+         (texinfo (and (not (memq language '(jvm rust comment elisp python)))
                        (bragi--texinfo-p text)))
          (javadoc (if language (eq language 'jvm)
                     (bragi--javadoc-p text)))
          (markdown (cond (texinfo (bragi--texinfo-to-markdown text))
                          (javadoc (bragi--javadoc-to-markdown text))
                          ((eq language 'rust) (bragi--rust-to-markdown text))
+                         ((eq language 'python) (bragi--python-to-markdown text))
                          ((eq language 'elisp) (bragi--elisp-to-markdown text))
                          (t text))))
     (let ((out (bragi--unescape-entities
-                (if (and (not (memq language '(rust comment elisp)))
+                (if (and (not (memq language '(rust comment elisp python)))
                          (or texinfo javadoc (string-match-p "^[ \t]*```" text)))
                     (bragi--break-code markdown)
                   markdown))))
@@ -1326,7 +2281,7 @@ a type and not a tag."
   (let ((in nil))
     (mapconcat
      (lambda (line)
-       (cond ((string-match-p "\\`[ \t]*```" line) (setq in (not in)) line)
+       (cond ((bragi--fence-p line) (setq in (not in)) line)
              (in (bragi--break-signature line))
              (t line)))
      (split-string text "\n") "\n")))
@@ -1339,13 +2294,15 @@ a type and not a tag."
   "Return the docstring syntax of this buffer, or nil.
 
 It is `jvm' for Java and Kotlin, `scheme' for Scheme and Guile, `rust' for
-Rust, and `elisp' for Emacs Lisp."
+Rust, `elisp' for Emacs Lisp, and `python' for Python."
   (cond ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
          'jvm)
         ((derived-mode-p 'scheme-mode 'scheme-ts-mode)
          'scheme)
         ((derived-mode-p 'rust-mode 'rust-ts-mode 'rustic-mode)
          'rust)
+        ((derived-mode-p 'python-mode 'python-ts-mode)
+         'python)
         ((derived-mode-p 'emacs-lisp-mode 'lisp-interaction-mode
                          'emacs-lisp-ts-mode)
          'elisp)))
@@ -1366,11 +2323,11 @@ Rust, and `elisp' for Emacs Lisp."
 
 (defun bragi--jvm-text (beg end)
   "Return the documentation of the JVM comment BEG..END, without its gutter."
-  (let* ((raw (string-trim (buffer-substring-no-properties beg end)))
+  (let* ((raw (bragi--trim (buffer-substring-no-properties beg end)))
          (body (if (string= raw "/**/")
                    ""
                  (string-remove-suffix "*/" (string-remove-prefix "/**" raw)))))
-    (string-trim
+    (bragi--trim
      (string-join
       (mapcar (lambda (line)
                 (if (string-match "\\`[ \t]*\\*[ \t]?" line)
@@ -1388,7 +2345,7 @@ shortest indentation of the string."
          (rest (cdr lines))
          (indents (delq nil
                         (mapcar (lambda (line)
-                                  (unless (string-empty-p (string-trim line))
+                                  (unless (bragi--blank-p line)
                                     (if (string-match "\\`[ \t]*" line)
                                         (match-end 0)
                                       0)))
@@ -1430,6 +2387,91 @@ shortest indentation of the string."
       (setq position (match-end 0)))
     (push (substring text position) out)
     (bragi--dedent (apply #'concat (nreverse out)))))
+
+;;
+;; ====== Python strings ======
+;;
+;; A Python docstring is a string literal, written with one quote or with
+;; three, and the prefix in front of it -- `r', `b', `u', `f' and their
+;; pairs -- says how its backslashes are read rather than what it says.
+
+(defconst bragi--python-quote-re
+  "\\`[rRuUbBfF]\\{0,2\\}\\(\"\"\"\\|'''\\|\"\\|'\\)"
+  "The prefix and the quote a Python string is written with.")
+
+(defconst bragi--python-escapes
+  '(("n" . "\n") ("t" . "\t") ("r" . "\r") ("a" . "\a") ("b" . "\b")
+    ("f" . "\f") ("v" . "\v") ("\\" . "\\") ("'" . "'") ("\"" . "\"")
+    ;; A backslash before a newline continues the line.
+    ("\n" . ""))
+  "The one-letter escapes Python reads in a string, and what each stands for.")
+
+(defun bragi--python-character (code fallback)
+  "Return the character CODE names, or FALLBACK when it names none."
+  (if (and (> code 0) (< code #x110000)
+           (not (and (>= code #xD800) (<= code #xDFFF))))
+      (char-to-string code)
+    fallback))
+
+(defun bragi--python-unescape (text)
+  "Return TEXT with the escapes Python reads in a string turned into characters.
+
+`\\n', `\\t' and their neighbours are the characters they name, `\\xE9',
+`\\u20ac' and `\\U0001F426' the characters their code points name, and
+`\\101' the character its octal code names; a backslash before a newline
+continues the line.  An escape this does not know is left as it is
+written, which is kinder than the character it guessed."
+  (let ((case-fold-search nil)
+        (out '())
+        (position 0))
+    (while (string-match
+            (concat "\\\\\\(?:x\\([0-9a-fA-F]\\{2\\}\\)"
+                    "\\|u\\([0-9a-fA-F]\\{4\\}\\)"
+                    "\\|U\\([0-9a-fA-F]\\{8\\}\\)"
+                    "\\|\\([0-7]\\{1,3\\}\\)"
+                    "\\|\\(\n\\)"
+                    "\\|\\(.\\)\\)")
+            text position)
+      (push (substring text position (match-beginning 0)) out)
+      (let ((whole (match-string 0 text))
+            (hex (or (match-string 1 text)
+                     (match-string 2 text)
+                     (match-string 3 text)))
+            (octal (match-string 4 text))
+            (newline (match-string 5 text))
+            (other (match-string 6 text)))
+        (push (cond
+               (hex (bragi--python-character (string-to-number hex 16) whole))
+               (octal (bragi--python-character (string-to-number octal 8) whole))
+               (newline "")
+               (t (or (cdr (assoc other bragi--python-escapes)) whole)))
+              out))
+      (setq position (match-end 0)))
+    (push (substring text position) out)
+    (apply #'concat (nreverse out))))
+
+(defun bragi--python-raw-p (raw)
+  "Return non-nil when RAW, a Python string, is written with an `r' prefix."
+  (and (string-match-p "\\`[bBuUfF]\\{0,1\\}[rR]\\|\\`[rR][bBuUfF]\\{0,1\\}" raw)
+       t))
+
+(defun bragi--python-text (beg end)
+  "Return the documentation of the Python string BEG..END, without its quotes.
+
+The prefix of the string and its quotes are the syntax of it, not the
+documentation; the escapes of a string that is not raw are the characters
+Python reads them as, and the indentation the lines of the docstring share
+-- that of the form it is written in -- is taken off."
+  (let* ((raw (buffer-substring-no-properties beg end))
+         (quote (and (string-match bragi--python-quote-re raw)
+                     (match-string 1 raw)))
+         (body (if quote (substring raw (match-end 0)) raw)))
+    (if (not quote)
+        (bragi--dedent body)
+      (setq body (string-remove-suffix quote body))
+      (unless (bragi--python-raw-p raw)
+        (setq body (bragi--python-unescape body)))
+      (bragi--trim (bragi--dedent body)))))
 
 ;;
 ;; ====== Rust doc comments ======
@@ -1514,7 +2556,7 @@ is rustdoc's bookkeeping and is not shown either."
        (t (push (bragi--rust-links
                  (bragi--html-tags line))
                 out))))
-    (string-trim (string-join (nreverse out) "\n"))))
+    (bragi--trim (string-join (nreverse out) "\n"))))
 
 (defun bragi--rust-text (beg end)
   "Return the documentation of the Rust doc comment BEG..END.
@@ -1523,7 +2565,7 @@ A line comment loses its `///' or `//!', a block one its `/**' or
 `/*!', its ` * ' gutter and its `*/'."
   (let ((raw (buffer-substring-no-properties beg end)))
     (if (string-match "\\`[ \t]*//" raw)
-        (string-trim
+        (bragi--trim
          (string-join
           (mapcar (lambda (line)
                     (if (string-match "\\`[ \t]*//[/!]" line)
@@ -1537,7 +2579,7 @@ A line comment loses its `///' or `//!', a block one its `/**' or
                        (substring body (match-end 0))
                      body))
              (body (string-remove-suffix "*/" body)))
-        (string-trim
+        (bragi--trim
          (string-join
           (mapcar (lambda (line)
                     (if (string-match "\\`[ \t]*\\*[ \t]?" line)
@@ -1665,6 +2707,205 @@ and comments between them.  A string that is a value -- `(define x
               (skip-chars-forward "^\"" end)
               (when (< (point) end) (forward-char 1))))))))
     (nreverse ranges)))
+
+(defun bragi--python-string-end (start)
+  "Return the position after the Python string whose quote is at START.
+
+A string ends at its own quote, or at the third of the three quotes it is
+written with; a backslash escapes the character after it, which is how a
+quote inside a string is written.  A string that is never closed ends where
+its line ends, or, written with three quotes, where the buffer does, which
+is where Python ends it too.
+
+The text between the escapes is skipped in one go: a docstring is mostly
+text, and reading it a character at a time is what makes a file of them
+slow."
+  (save-excursion
+    (goto-char start)
+    (let* ((quote (char-after))
+           (triple (and (eq (char-after (1+ start)) quote)
+                        (eq (char-after (+ start 2)) quote)))
+           (skip (concat "^" (char-to-string quote) "\\\\"
+                         (unless triple "\n")))
+           (limit (point-max))
+           (end nil))
+      (forward-char (if triple 3 1))
+      (while (and (not end) (< (point) limit))
+        (skip-chars-forward skip limit)
+        (cond
+         ((>= (point) limit))
+         ((eq (char-after) ?\\) (forward-char (min 2 (- limit (point)))))
+         ((not (eq (char-after) quote))
+          ;; A single-quoted string ends at the newline it cannot cross.
+          (setq end (point)))
+         (triple
+          (if (and (eq (char-after (+ (point) 1)) quote)
+                   (eq (char-after (+ (point) 2)) quote))
+              (setq end (+ (point) 3))
+            (forward-char 1)))
+         (t (setq end (1+ (point))))))
+      (or end limit))))
+
+(defun bragi--python-docstring-start (position)
+  "Return where the Python string whose quote is at POSITION begins.
+
+The prefix of a string -- `r', `b', `u', `f' and their pairs -- is written
+against its quote and is part of it, and so part of what a rendering
+replaces."
+  (save-excursion
+    (goto-char position)
+    (skip-chars-backward "rRuUbBfF")
+    (point)))
+
+(defun bragi--python-bracket-depth (line)
+  "Return how many more brackets LINE opens than it closes."
+  (let ((depth 0))
+    (dolist (char (string-to-list line) depth)
+      (cond
+       ((memq char '(?\( ?\[ ?\{)) (cl-incf depth))
+       ((memq char '(?\) ?\] ?\})) (cl-decf depth))))))
+
+(defconst bragi--python-header-lines 100
+  "How many wrapped lines a `def' or a `class' header may be gathered over.
+
+A header is written over two or three lines; a statement that goes on for
+more than this is a literal, not a header, and a string inside one is no
+docstring.")
+
+(defun bragi--python-line-text ()
+  "Return the text of the line point is on, without its properties."
+  (buffer-substring-no-properties (line-beginning-position) (line-end-position)))
+
+(defun bragi--python-line-ends-in-colon-p ()
+  "Return non-nil when the line point is on ends in a colon, blanks aside."
+  (save-excursion
+    (end-of-line)
+    (skip-chars-backward " \t")
+    (eq (char-before) ?:)))
+
+(defun bragi--python-block-above (position)
+  "Return what the code above POSITION opens, or nil when it opens nothing.
+
+The answer is `module' when there is no code above it at all -- the string
+is the first statement of the file -- and `header' when the code above is
+the header of a `def' or of a `class'.  The nearest line is read without
+being copied out of the buffer: a block header ends in a colon, and a
+statement that does not opens nothing, so a line that ends otherwise is
+never copied, however many strings it holds.  Only a colon is worth
+gathering the lines for, until the brackets they hold are balanced, so that
+a header wrapped over several lines is read whole.  A blank line and a line
+whose first non-blank character is `#' are not code."
+  (save-excursion
+    (goto-char position)
+    (beginning-of-line)
+    (let ((lines '())
+          (depth 0)
+          (gathered 0)
+          (nearest t)
+          (saw nil)
+          (done nil))
+      (while (and (not done) (not (bobp)))
+        (forward-line -1)
+        (unless (or (looking-at-p "[ \t]*$")
+                    (looking-at-p "[ \t]*#"))
+          (setq saw t
+                gathered (1+ gathered))
+          (cond
+           (nearest
+            (setq nearest nil)
+            (if (not (bragi--python-line-ends-in-colon-p))
+                ;; Code, but a statement that opens no block.
+                (setq done t)
+              (push (bragi--python-line-text) lines)
+              (setq depth (bragi--python-bracket-depth (car lines)))
+              (when (zerop depth) (setq done t))))
+           (t
+            (push (bragi--python-line-text) lines)
+            (setq depth (+ depth (bragi--python-bracket-depth (car lines))))
+            (when (zerop depth) (setq done t)))))
+        (when (> gathered bragi--python-header-lines)
+          (setq done t)))
+      (cond
+       ((not saw) 'module)
+       ((and lines
+             (<= gathered bragi--python-header-lines)
+             (bragi--python-definition-header-p (string-join lines "\n")))
+        'header)
+       (t nil)))))
+
+(defun bragi--python-definition-header-p (text)
+  "Return non-nil when TEXT is the header of a `def' or of a `class'."
+  (and (string-match-p "\\`[ \t]*\\(?:async[ \t]+\\)?\\(?:def\\|class\\)\\b" text)
+       t))
+
+(defun bragi--python-docstring-p (start)
+  "Return non-nil when the string that begins at START is a docstring.
+
+START is the beginning of the string, its prefix included.  A docstring is
+the first statement of a module, a function, a class or a method: a string
+that has no code before it in the module, or one written right under the
+header of a `def' or of a `class', with nothing but blank and comment lines
+between them.  A string that begins its line and is under no such header --
+the value of an assignment, a string in a call -- is not one, and neither
+is a string in the middle of a line, which is what most of the strings of
+a file are."
+  (save-excursion
+    (goto-char start)
+    (let ((line-beginning (line-beginning-position)))
+      ;; Nothing is copied out of the buffer until a line has to be read
+      ;; whole: a line may hold a thousand strings, or one of them may be
+      ;; longer than the screen, and a docstring reader has no business
+      ;; copying it for every quote it passes.
+      (skip-chars-backward " \t" line-beginning)
+      (cond
+       ;; The string begins its line: what the code above it opens decides.
+       ((= (point) line-beginning)
+        (memq (bragi--python-block-above start) '(module header)))
+       ;; `def f(): "Doc."' -- the header is on the string's own line.
+       ((eq (char-before) ?:)
+        (bragi--python-definition-header-p
+         (buffer-substring-no-properties line-beginning (point))))))))
+
+(defun bragi--python-scan-start (beg)
+  "Return where to begin scanning for the docstrings around BEG.
+
+A region that begins inside a string is read from the quote that string
+begins with, which is where the documentation it holds begins; a region
+that begins in a comment is read from the comment's mark."
+  (save-excursion
+    (goto-char beg)
+    (let ((state (syntax-ppss beg)))
+      (cond
+       ((nth 3 state)
+        (goto-char (nth 8 state))
+        (skip-chars-backward "[\"']")
+        (bragi--python-docstring-start (point)))
+       ((nth 4 state) (goto-char (nth 8 state)) (point))
+       (t (line-beginning-position))))))
+
+(defun bragi--python-ranges (beg end)
+  "Return the Python docstrings overlapping BEG..END as (BEG . END) pairs.
+
+The text is read through its quotes: a string is skipped in one go, and a
+`#' comment to the end of its line, so that a quote inside either of them
+is not read as the beginning of a docstring."
+  (save-excursion
+    (goto-char (max (point-min) (bragi--python-scan-start beg)))
+    (let (ranges)
+      (while (< (point) end)
+        (let ((char (char-after)))
+          (cond
+           ((eq char ?#) (forward-line 1))
+           ((memq char '(?\" ?\'))
+            (let* ((start (bragi--python-docstring-start (point)))
+                   (stop (bragi--python-string-end (point))))
+              (when (bragi--python-docstring-p start)
+                (push (cons start stop) ranges))
+              (goto-char (max (1+ (point)) stop))))
+           ;; The text between the strings is skipped in one go: only a
+           ;; quote can begin the docstring this is looking for.
+           (t (skip-chars-forward "^#\"'" end)))))
+      (nreverse ranges))))
 
 (defun bragi--rust-ranges (beg end)
   "Return the Rust doc comments overlapping BEG..END as (BEG . END) pairs.
@@ -1819,6 +3060,36 @@ Return nil when there is no renderer or nothing to show."
 (defvar bragi--cache (make-hash-table :test #'equal)
   "Rendered docstrings, by the language and the text they were made from.")
 
+(defvar bragi--cache-order nil
+  "The keys of `bragi--cache', oldest first.
+
+A docstring that has not changed is rendered once and looked up after
+that, and the cache is what makes scrolling a file of them cheap.  It has
+a size, so it must forget; forgetting the oldest entry is not the same as
+forgetting all of them, which is what a fontification pass over a file
+with more docstrings than the cache holds would otherwise cost.")
+
+(defun bragi--cache-put (key value)
+  "Put an entry in the cache, under KEY, with VALUE as its rendering.
+
+KEY is what the rendering was made from, and VALUE is the string it
+produced.  The oldest eighth of the entries goes at once rather than one at
+a time: the cache is filled by a pass over a whole file, so the choice is
+between one cheap pass over it now and a shift of the queue on every
+entry."
+  (when (> bragi-cache-size 0)
+    (when (>= (hash-table-count bragi--cache) bragi-cache-size)
+      (let ((drop (max 1 (/ bragi-cache-size 8))))
+        (while (and bragi--cache-order (> drop 0))
+          (remhash (pop bragi--cache-order) bragi--cache)
+          (cl-decf drop)))
+      ;; The order is only a record of what was put in; a cache that was
+      ;; emptied under it, by a caller or by a test, is emptied whole.
+      (when (>= (hash-table-count bragi--cache) bragi-cache-size)
+        (clrhash bragi--cache)))
+    (puthash key value bragi--cache)
+    (setq bragi--cache-order (nconc bragi--cache-order (list key)))))
+
 (defun bragi--display (text &optional language)
   "Return the display string for TEXT, rendering and caching it once.
 
@@ -1828,10 +3099,7 @@ two renderings, not one."
     (or (gethash key bragi--cache)
         (let ((rendered (ignore-errors (bragi--render-string text language))))
           (when rendered
-            (when (>= (hash-table-count bragi--cache)
-                      bragi-cache-size)
-              (clrhash bragi--cache))
-            (puthash key rendered bragi--cache))
+            (bragi--cache-put key rendered))
           rendered))))
 
 
@@ -1845,11 +3113,41 @@ two renderings, not one."
     (when (overlay-get overlay 'bragi)
       (delete-overlay overlay))))
 
+(defvar-local bragi--reported nil
+  "Whether a failure has been reported in this buffer.
+
+A reader that fails once fails on every fontification pass of the same
+text, and a message on each of them would be worse than the failure.")
+
+(defvar bragi--generation 0
+  "The number the docstrings of the last fontification pass were drawn with.
+
+A pass draws the docstrings it finds and then removes the ones left over
+from an earlier pass; an overlay that is drawn again is the same overlay,
+so that a buffer whose text has not changed is not rebuilt every time
+jit-lock asks about a region of it.")
+
+(defun bragi--clear-stale (beg end)
+  "Remove the docstring overlays between BEG and END that this pass did not draw."
+  (dolist (overlay (overlays-in beg end))
+    (when (and (overlay-get overlay 'bragi)
+               (/= (or (overlay-get overlay 'bragi-generation) -1)
+                   bragi--generation))
+      (delete-overlay overlay))))
+
 (defun bragi--indent (string indent)
   "Prefix each line of STRING but the first with INDENT spaces."
   (if (zerop indent)
       string
     (string-replace "\n" (concat "\n" (make-string indent ?\s)) string)))
+
+(defun bragi--overlay-at (beg end)
+  "Return the docstring overlay that covers exactly BEG..END, or nil."
+  (cl-find-if (lambda (overlay)
+                (and (overlay-get overlay 'bragi)
+                     (= (overlay-start overlay) beg)
+                     (= (overlay-end overlay) end)))
+              (overlays-in beg end)))
 
 (defun bragi--draw (beg end &optional comment)
   "Draw the docstring BEG..END in place, unless point is inside it.
@@ -1859,49 +3157,73 @@ With COMMENT, BEG..END is an ordinary comment, read with the reader
               (> (- end beg) bragi-max-size)
               (not (bragi--starts-line-p beg))
               (not (bragi--ends-line-p end)))
-    (bragi--clear beg end)
     (let* ((language (bragi--language))
            (reader (if comment (bragi--comment-reader language) language))
-           (text (if comment
-                     (let ((text (bragi--comment-text beg end)))
-                       ;; An Emacs comment quotes a symbol the way its
-                       ;; docstrings do.
-                       (if (eq language 'elisp)
-                           (bragi--elisp-to-markdown text)
-                         text))
-                   (pcase language
-                     ('jvm (bragi--jvm-text beg end))
-                     ('scheme (bragi--scheme-text beg end))
-                     ('rust (bragi--rust-text beg end))
-                     ('elisp (bragi--elisp-text beg end))))))
-      (when (and text (not (string-empty-p (string-trim text))))
+           ;; A docstring whose text cannot be read is left as source: one
+           ;; comment that defeats the reader is no reason to lose the
+           ;; rendering of the ones around it, and none at all to lose a
+           ;; fontification pass.
+           (text (ignore-errors
+                   (if comment
+                       (let ((text (bragi--comment-text beg end)))
+                         ;; An Emacs comment quotes a symbol the way its
+                         ;; docstrings do.
+                         (if (eq language 'elisp)
+                             (bragi--elisp-to-markdown text)
+                           text))
+                     (pcase language
+                       ('jvm (bragi--jvm-text beg end))
+                       ('scheme (bragi--scheme-text beg end))
+                       ('rust (bragi--rust-text beg end))
+                       ('python (bragi--python-text beg end))
+                       ('elisp (bragi--elisp-text beg end)))))))
+      (when (and text (not (string-empty-p (bragi--trim text))))
         (let ((display (bragi--display text reader)))
           (when (and display (not (string-empty-p display)))
-            (let ((overlay (make-overlay beg end nil t nil))
-                  (indent (save-excursion (goto-char beg) (current-column))))
-              (overlay-put overlay 'bragi t)
-              (overlay-put overlay 'evaporate t)
-              (overlay-put overlay 'display
-                           (bragi--indent display indent)))))))))
+            (let* ((indent (save-excursion (goto-char beg) (current-column)))
+                   (rendered (bragi--indent display indent))
+                   (overlay (bragi--overlay-at beg end)))
+              (unless overlay
+                (setq overlay (make-overlay beg end nil t nil))
+                (overlay-put overlay 'bragi t)
+                (overlay-put overlay 'evaporate t))
+              ;; A docstring that says what it said last time keeps the
+              ;; overlay it had: only what point is not on is shown, and
+              ;; showing it again would be the same string in a new overlay.
+              (unless (equal (overlay-get overlay 'display) rendered)
+                (overlay-put overlay 'display rendered))
+              (overlay-put overlay 'bragi-generation bragi--generation))))))))
 
 (defun bragi--fontify (beg end)
-  "Draw the docstrings that overlap BEG..END, and remove those that are gone."
+  "Draw the docstrings that overlap BEG..END, and remove those that are gone.
+
+This is what `jit-lock' calls, so it must not signal: an error thrown from
+it would leave the buffer half fontified and report itself on every pass.
+A failure is reported once per buffer and the text is left as source."
   (let ((language (bragi--language)))
     (when language
       (with-silent-modifications
+        (setq bragi--generation (1+ bragi--generation))
+        (condition-case error
+            (progn
+              (when (memq language bragi-languages)
+                (dolist (range (pcase language
+                                 ('jvm (bragi--jvm-ranges beg end))
+                                 ('scheme (bragi--scheme-ranges beg end))
+                                 ('rust (bragi--rust-ranges beg end))
+                                 ('python (bragi--python-ranges beg end))
+                                 ('elisp (bragi--elisp-ranges beg end))))
+                  (bragi--draw (car range) (cdr range))))
+              (dolist (range (bragi--comment-ranges beg end))
+                (bragi--draw (car range) (cdr range) t)))
+          (error
+           (unless bragi--reported
+             (setq bragi--reported t)
+             (message "bragi: %s" (error-message-string error)))))
         ;; A comment edited back to `/*', or a string edited out of the body
-        ;; of a definition, is no docstring any more: its rendering goes
-        ;; before the ones that are left are drawn.
-        (bragi--clear beg end)
-        (when (memq language bragi-languages)
-          (dolist (range (pcase language
-                           ('jvm (bragi--jvm-ranges beg end))
-                           ('scheme (bragi--scheme-ranges beg end))
-                           ('rust (bragi--rust-ranges beg end))
-                           ('elisp (bragi--elisp-ranges beg end))))
-            (bragi--draw (car range) (cdr range))))
-        (dolist (range (bragi--comment-ranges beg end))
-          (bragi--draw (car range) (cdr range) t))))))
+        ;; of a definition, is no docstring any more: what this pass did not
+        ;; draw is what no longer belongs to the buffer.
+        (bragi--clear-stale beg end)))))
 
 
 ;;
@@ -1954,12 +3276,15 @@ one, headings and links in the palette's colours, with the comment's own
 delimiters and gutter out of the way.  A Scheme docstring is read the same
 way, with its Texinfo commands turned into the markup they stand for, and
 a Rust one keeps the Markdown it is written in, without the `///' and the
-scaffolding rustdoc hides.
+scaffolding rustdoc hides.  A Python docstring is read in the style its
+project writes it in -- reST, Google or NumPy: its `:param x:' fields and
+its `Args:' sections become the headings and bullets an IDE shows, and a
+doctest is fenced as the session with the interpreter it is.
 
-An ordinary comment is read with the same reader: the `//', `/* */' and
-`;' marks go, its Markdown, lists, `code' and headings are laid out, and a
-Scheme line of three semicolons is the section heading it writes.  What is
-read is `bragi-languages' and, for comments, `bragi-comments'
+An ordinary comment is read with the same reader: the `//', `/* */', `;'
+and `#' marks go, its Markdown, lists, `code' and headings are laid out,
+and a Scheme line of three semicolons is the section heading it writes.
+What is read is `bragi-languages' and, for comments, `bragi-comments'
 and `bragi-comment-languages'; the faces are the
 `bragi-*' ones, and the size and cache are the two customizations
 above.  What point is on shows its source, so editing never sees the
@@ -1981,7 +3306,8 @@ rendering."
 
 (dolist (hook '(java-mode-hook java-ts-mode-hook kotlin-mode-hook
                 kotlin-ts-mode-hook scheme-mode-hook scheme-ts-mode-hook
-                rust-mode-hook rust-ts-mode-hook emacs-lisp-mode-hook
+                rust-mode-hook rust-ts-mode-hook python-mode-hook
+                python-ts-mode-hook emacs-lisp-mode-hook
                 lisp-interaction-mode-hook emacs-lisp-ts-mode-hook))
   (add-hook hook #'bragi--enable))
 

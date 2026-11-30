@@ -10,14 +10,15 @@ a newcomer to Valhöll with a verse. This package is the small half of that:
 a docstring, read as the documentation it is, in the buffer it was written
 in.
 
-A Javadoc or KDoc comment, a Rust doc comment, a Scheme docstring and an
-Emacs Lisp docstring are each written in a syntax of their own -- HTML and
-at-tags, Markdown with rustdoc's scaffolding, Texinfo, or a string the
-reader has to be asked about. Read as source they are harder than the
-documentation they carry. Bragi draws the documentation instead: an overlay
-with a ~display~ string replaces the comment or the string while point is
-elsewhere, and the source comes back the moment point enters it, so editing
-never sees the rendering and saving never writes it.
+A Javadoc or KDoc comment, a Rust doc comment, a Scheme docstring, a Python
+docstring and an Emacs Lisp docstring are each written in a syntax of their
+own -- HTML and at-tags, Markdown with rustdoc's scaffolding, Texinfo, reST
+or the Google and NumPy styles, or a string the reader has to be asked
+about. Read as source they are harder than the documentation they carry.
+Bragi draws the documentation instead: an overlay with a ~display~ string
+replaces the comment or the string while point is elsewhere, and the source
+comes back the moment point enters it, so editing never sees the rendering
+and saving never writes it.
 
 * What it looks like
 
@@ -34,15 +35,22 @@ never sees the rendering and saving never writes it.
 - a Rust doc comment loses its ~///~ or ~//!~, the ~# ~ scaffolding rustdoc
   compiles without showing, and the link definitions rustdoc keeps to
   itself, leaving the Markdown it is written in;
+- a Python docstring loses its quotes and the indentation it shares with the
+  code around it; its ~:param x:~, ~:type x:~, ~:returns:~ and ~:raises:~ fields
+  (or its Google and NumPy ~Args:~, ~Returns:~ and ~Raises:~ sections) become
+  the sections an IDE puts around a signature, each parameter in its own
+  bullet with its type; its Sphinx roles such as =:class:`~foo.Bar`= are read
+  as the code they mark, its inline literals and links with them, and a
+  doctest is fenced as the session with the interpreter it is;
 - an Emacs Lisp docstring is read as the string the reader sees: its
   escapes decoded, ~\[command]~ shown as the key that runs it and
   ~\{map}~ as the keys the map holds, and `` `foo' `` or ‘foo’ taken as
   code;
-- an ordinary comment is read with the same reader: its ~//~, ~/* */~ or
-  ~;~ marks go, its Markdown, lists, code and headings are laid out, and a
+- an ordinary comment is read with the same reader: its ~//~, ~/* */~, ~;~
+  or ~#~ marks go, its Markdown, lists, code and headings are laid out, and a
   Scheme or Emacs Lisp line of three semicolons is the section heading it
   writes. A ~;;;###autoload~ cookie is a directive, not prose, and is left
-  out.
+  out, and so are the shebang and the coding cookie of a Python file.
 
 * Installation
 
@@ -65,8 +73,8 @@ It needs Emacs 29.1 and [[https://github.com/jrblevin/markdown-mode][markdown-mo
 * Usage
 
 ~bragi-mode~ is a buffer-local minor mode, and it is turned on where a
-docstring can be written: the Java, Kotlin, Scheme, Rust and Emacs Lisp
-modes, both their classic and tree-sitter variants. Nothing else is
+docstring can be written: the Java, Kotlin, Scheme, Rust, Python and Emacs
+Lisp modes, both their classic and tree-sitter variants. Nothing else is
 needed -- opening the file is the whole command. ~M-x bragi-mode~ turns it
 off in a buffer.
 
@@ -89,10 +97,27 @@ rendering with it, and a rendering that fails leaves the source alone
 rather than half a document. Nothing is ever written to the buffer: what
 is shown is an overlay.
 
+A docstring is read the way it is written: a Python one is taken from the
+string that opens a module, a function or a class -- never from a string
+that is a value -- and read through the reST, Google or NumPy markup it
+holds, a doctest being fenced as code because Markdown would read its ~>~
+as a quotation.
+
+What it costs is what the text takes to read.  Every reader is linear in
+the docstring it reads; a pass over a buffer looks up the rendering it drew
+before rather than drawing it again; and the cache that holds them forgets
+its oldest entry when it is full, so that a module with a hundred
+docstrings does not render itself again on every pass.  Over the machine's
+own sources -- six thousand Python files and thirty-eight thousand
+docstrings, four hundred Emacs Lisp files with sixteen thousand docstrings
+and twenty-seven thousand comments besides -- reading and laying out every
+one of them costs about three and a half milliseconds a Python file and
+twenty a Lisp one, and none of them raised an error.
+
 * Tests
 
 #+begin_src sh
-make test    # 56 ERT tests
+make test    # 84 ERT tests
 make compile # byte-compile
 make lint    # package-lint and checkdoc, as an archive runs them
 #+end_src

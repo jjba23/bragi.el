@@ -710,3 +710,464 @@
                  "One.\n\nTwo.")))
 
 ;;
+;; ====== Python ======
+;;
+
+(ert-deftest bragi/a-python-docstring-opens-a-block ()
+  "The first thing in a module, a function or a class is its docstring."
+  (dolist (text '("\"\"\"Module.\"\"\"\nimport os\n"
+                  "def f():\n    \"Doc.\"\n"
+                  "def f(): \"Doc.\"\n"
+                  "class A:\n    'Doc of A.'\n"
+                  "async def f():\n    \"Doc.\"\n"
+                  "def f(\n    a,\n    b,\n):\n    \"Doc.\"\n"
+                  "@decorator\ndef f():\n    \"Doc.\"\n"
+                  "def f():\n    # A note first.\n    \"Doc.\"\n"))
+    (with-temp-buffer
+      (python-mode)
+      (insert text)
+      (should (= 1 (length (bragi--python-ranges (point-min) (point-max))))))))
+
+(ert-deftest bragi/a-string-that-is-not-the-first-thing-is-no-python-docstring ()
+  (dolist (text '("x = \"value\"\n"
+                  "def f():\n    x = 1\n    \"Not a docstring.\"\n"
+                  "def f(x):\n    return \"Not a docstring.\"\n"
+                  "print('a')\n\"\"\"Not a docstring: the module has code.\"\"\"\n"))
+    (with-temp-buffer
+      (python-mode)
+      (insert text)
+      (should-not (bragi--python-ranges (point-min) (point-max)))))
+  ;; The first string is the docstring; the one under it is not.
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"Doc.\"\n    \"Not a docstring either.\"\n")
+    (should (= 1 (length (bragi--python-ranges (point-min) (point-max)))))))
+
+(ert-deftest bragi/a-python-docstring-loses-its-quotes-and-its-indentation ()
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "def f():\n    r\"\"\"\n    One line.\n\n"
+                    "    Second paragraph.\n    \"\"\"\n"))
+    (let ((range (car (bragi--python-ranges (point-min) (point-max)))))
+      (should (equal (bragi--python-text (car range) (cdr range))
+                     "One line.\n\nSecond paragraph.")))))
+
+(ert-deftest bragi/a-python-docstring-is-read-with-its-escapes ()
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "def f():\n    \"\"\"Tab\\there \\u20ac \\xE9 \\101, "
+                    "\\\\ a backslash.\"\"\"\n"))
+    (let ((range (car (bragi--python-ranges (point-min) (point-max)))))
+      (should (equal (bragi--python-text (car range) (cdr range))
+                     "Tab\there € é A, \\ a backslash."))))
+  ;; A raw string keeps the backslashes it is written with.
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    r\"\"\"Raw \\n stays.\"\"\"\n")
+    (let ((range (car (bragi--python-ranges (point-min) (point-max)))))
+      (should (equal (bragi--python-text (car range) (cdr range))
+                     "Raw \\n stays.")))))
+
+(ert-deftest bragi/rest-fields-become-python-sections ()
+  (should (equal (bragi--normalize
+                  (concat "Add two numbers.\n\n"
+                          ":param a: the first addend\n"
+                          ":param b: the second, which is\n"
+                          "    written over two lines\n"
+                          ":type b: int\n"
+                          ":return: the sum\n"
+                          ":rtype: int\n"
+                          ":raises ValueError: if either is not a number")
+                  'python)
+                 (concat "Add two numbers.\n\n"
+                         "### Parameters\n\n"
+                         "- `a` — the first addend\n"
+                         "- `b` (*int*) — the second, which is written over two lines\n\n"
+                         "### Returns\n\n"
+                         "- `int` — the sum\n\n"
+                         "### Raises\n\n"
+                         "- `ValueError` — if either is not a number"))))
+
+(ert-deftest bragi/google-style-sections-become-python-sections ()
+  (should (equal (bragi--normalize
+                  (concat "Add two numbers.\n\n"
+                          "Args:\n"
+                          "    a (int): The first addend.\n"
+                          "    b (int): The second addend,\n"
+                          "        wrapped.\n\n"
+                          "Returns:\n"
+                          "    int: The sum.\n\n"
+                          "Raises:\n"
+                          "    ValueError: If either is not a number.\n")
+                  'python)
+                 (concat "Add two numbers.\n\n"
+                         "### Parameters\n\n"
+                         "- `a` (*int*) — The first addend.\n"
+                         "- `b` (*int*) — The second addend, wrapped.\n\n"
+                         "### Returns\n\n"
+                         "- `int` — The sum.\n\n"
+                         "### Raises\n\n"
+                         "- `ValueError` — If either is not a number."))))
+
+(ert-deftest bragi/numpy-style-sections-become-python-sections ()
+  (should (equal (bragi--normalize
+                  (concat "Add two numbers.\n\n"
+                          "Parameters\n"
+                          "----------\n"
+                          "a : int\n"
+                          "    The first addend.\n"
+                          "b : int\n"
+                          "    The second addend.\n\n"
+                          "Returns\n"
+                          "-------\n"
+                          "int\n"
+                          "    The sum.\n")
+                  'python)
+                 (concat "Add two numbers.\n\n"
+                         "### Parameters\n\n"
+                         "- `a` (*int*) — The first addend.\n"
+                         "- `b` (*int*) — The second addend.\n\n"
+                         "### Returns\n\n"
+                         "- `int` — The sum."))))
+
+(ert-deftest bragi/a-python-doctest-is-fenced ()
+  "Markdown reads the `>' of a doctest as a quotation; it is code."
+  (let ((markdown (bragi--normalize
+                   (concat "Add.\n\nExample:\n    >>> add(1, 2)\n    3\n")
+                   'python)))
+    (should (string-match-p "^### Example$" markdown))
+    (should (string-match-p "```pycon" markdown))
+    (should (string-match-p ">>> add(1, 2)" markdown))
+    ;; The fence is closed before the prose that follows it.
+    (should (= 2 (bragi-test--occurrences "```" markdown)))))
+
+(ert-deftest bragi/a-python-section-may-be-written-as-a-sentence ()
+  "A Google-style `Returns:' that answers in a sentence is still a section."
+  (should (equal (bragi--normalize "Summary.\n\nReturns:\n    The sum.\n" 'python)
+                 "Summary.\n\n### Returns\n\nThe sum.")))
+
+(ert-deftest bragi/a-rest-field-may-hold-a-literal ()
+  (should (equal (bragi--normalize ":example: ``add(1, 2)``" 'python)
+                 "### Example\n\n`add(1, 2)`")))
+
+(ert-deftest bragi/python-rest-literals-become-code-blocks ()
+  (let ((markdown (bragi--normalize
+                   (concat "Set the value::\n\n"
+                           "    x = 1\n\n"
+                           "Then:\n\n"
+                           ".. code-block:: python\n\n"
+                           "    y = 2\n")
+                   'python)))
+    ;; `text::' is `text:' with the block under it, as reST reads it.
+    (should (string-match-p "Set the value:" markdown))
+    (should (string-match-p "```\n    x = 1\n```" markdown))
+    (should (string-match-p "```python\n    y = 2\n```" markdown))
+    (should-not (string-match-p "::" markdown))))
+
+(ert-deftest bragi/python-rest-roles-and-references-are-read ()
+  (should (equal (bragi--normalize "Use :class:`~foo.Bar` and :func:`add`." 'python)
+                 "Use `Bar` and `add`."))
+  (should (equal (bragi--normalize "See `the docs <https://example.org>`_." 'python)
+                 "See [the docs](https://example.org)."))
+  (should (equal (bragi--normalize "The ``x`` literal." 'python)
+                 "The `x` literal."))
+  (should (equal (bragi--normalize "See :pep:`8`." 'python)
+                 "See [PEP 8](https://peps.python.org/pep-0008/).")))
+
+(ert-deftest bragi/a-python-docstring-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "def add(a, b):\n"
+                    "    \"\"\"Add two numbers.\n\n"
+                    "    :param a: the first addend\n"
+                    "    :return: the sum\n"
+                    "    \"\"\"\n"
+                    "    return a + b\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Add two numbers" display))
+      (should (string-match-p "Parameters" display))
+      (should-not (string-match-p "\"\"\"" display))
+      (should (eq (get-text-property (string-match "Add two numbers" display)
+                                     'face display)
+                  'bragi-prose))
+      (should (eq (get-text-property (string-match "Parameters" display)
+                                     'face display)
+                  'bragi-heading)))))
+
+(ert-deftest bragi/the-mode-follows-python-too ()
+  (with-temp-buffer
+    (python-mode)
+    (should bragi-mode)))
+
+(ert-deftest bragi/a-python-comment-is-prose ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "#!/usr/bin/env python\n"
+                    "# -*- coding: utf-8 -*-\n"
+                    "# Set x, and see `foo`.\n"
+                    "x = 1  # a trailing comment\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    ;; The shebang and the coding cookie are directives, not prose.
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Set x, and see foo" display))
+      (should-not (string-match-p "coding" display)))))
+
+(ert-deftest bragi/a-python-comment-is-not-read-as-rest ()
+  "A `#' comment may say `::' or `:param:' without meaning either."
+  (should (equal (bragi--normalize "A path such as :func:`x`." 'comment)
+                 "A path such as :func:`x`.")))
+
+;;
+;; ====== The cost of reading a file ======
+;;
+;; A docstring reader runs on every fontification pass, over text it did not
+;; write, so what it costs matters as much as what it says.  These are
+;; regression tests for the shapes of text that made it cost too much: a
+;; string inside a literal that spans a thousand lines, a line that holds a
+;; thousand strings, a docstring that names a thousand fields, and a line
+;; indented by a paragraph.
+;;
+;; The count-based test pins the shape of the work -- a scan that reads the
+;; lines above every string of a literal is quadratic, whatever the machine
+;; it runs on -- and the timed ones are given a bound far above what the
+;; work takes, so that they fail on a change of complexity rather than on a
+;; loaded machine.
+
+(defun bragi-test--seconds (thunk)
+  "Return how long THUNK took, in seconds."
+  (let ((start (float-time)))
+    (funcall thunk)
+    (- (float-time) start)))
+
+(ert-deftest bragi/a-string-in-a-literal-is-not-a-docstring-and-costs-nothing ()
+  "The line above a string decides, and it is read without being copied.
+
+A literal written one string per line is the shape that used to make the
+reader walk back to the opening bracket for every string in it."
+  (with-temp-buffer
+    (python-mode)
+    (insert "DATA = [\n")
+    (dotimes (i 2000)
+      (insert (format "    \"s%d\",\n" i)))
+    (insert "]\n")
+    (let ((copies 0))
+      (cl-letf (((symbol-function 'bragi--python-line-text)
+                 (lambda ()
+                   (setq copies (1+ copies))
+                   (buffer-substring-no-properties
+                    (line-beginning-position) (line-end-position))))
+                ((symbol-function 'bragi--python-line-ends-in-colon-p)
+                 (lambda ()
+                   (save-excursion
+                     (end-of-line)
+                     (skip-chars-backward " \t")
+                     (eq (char-before) ?:)))))
+        (should-not (bragi--python-ranges (point-min) (point-max)))
+        ;; No line is copied at all: a line that does not end in a colon
+        ;; opens nothing, so there is nothing to read above the literal.
+        (should (< copies 10))))))
+
+(ert-deftest bragi/a-docstring-of-a-thousand-fields-is-read-in-one-pass-per-line ()
+  (let ((text (mapconcat #'identity
+                         (let ((i 0) (out '()))
+                           (dotimes (_ 1000)
+                             (push (format ":param p%d: value" (cl-incf i)) out))
+                           (nreverse out))
+                         "\n")))
+    (should (< (bragi-test--seconds (lambda () (bragi--normalize text 'python)))
+               3.0))
+    ;; Every field still becomes a bullet, in the order it was written.
+    (let ((markdown (bragi--normalize text 'python)))
+      (should (string-match-p "- `p1` — value" markdown))
+      (should (string-match-p "- `p1000` — value" markdown))
+      (should (= 1 (bragi-test--occurrences "^### Parameters$" markdown))))))
+
+(ert-deftest bragi/a-docstring-indented-by-a-paragraph-is-read-quickly ()
+  "`[ \t]*' followed by a literal retries the run of blanks; it is avoided."
+  (let ((text (let ((i 0) (out '()))
+                (dotimes (_ 300)
+                  (push (concat (make-string (cl-incf i) ?\s) "a line") out))
+                (mapconcat #'identity (nreverse out) "\n"))))
+    (should (< (bragi-test--seconds (lambda () (bragi--normalize text 'python)))
+               1.0))))
+
+(ert-deftest bragi/a-docstring-of-a-thousand-doctests-is-fenced-in-one-pass ()
+  (let ((text (concat "Add.\n\nThe session:\n\n"
+                      (mapconcat #'identity (make-list 500 ">>> f(1)\n2") "\n"))))
+    (should (< (bragi-test--seconds (lambda () (bragi--normalize text 'python)))
+               1.0))))
+
+;;
+;; ====== What a pass over a buffer leaves behind ======
+;;
+
+(defun bragi-test--bragi-overlays ()
+  "Return the docstring overlays of this buffer, in buffer order."
+  (sort (cl-remove-if-not (lambda (overlay) (overlay-get overlay 'bragi))
+                          (overlays-in (point-min) (point-max)))
+        (lambda (a b) (< (overlay-start a) (overlay-start b)))))
+
+(ert-deftest bragi/a-docstring-keeps-its-overlay-when-nothing-changed ()
+  "A pass that draws what the last one drew is not a rebuild of the buffer."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "def f():\n    \"\"\"Doc one.\"\"\"\n    return 1\n\n"
+                    "def g():\n    \"\"\"Doc two.\"\"\"\n    return 2\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (let ((before (bragi-test--bragi-overlays)))
+      (should (= 2 (length before)))
+      (bragi--fontify (point-min) (point-max))
+      (let ((after (bragi-test--bragi-overlays)))
+        (should (= 2 (length after)))
+        (should (eq (nth 0 before) (nth 0 after)))
+        (should (eq (nth 1 before) (nth 1 after)))))))
+
+(ert-deftest bragi/an-edited-docstring-is-drawn-again ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc one.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (let ((overlay (car (bragi-test--bragi-overlays))))
+      (should (string-match-p "Doc one"
+                              (substring-no-properties (overlay-get overlay 'display))))
+      (goto-char (point-min))
+      (search-forward "Doc one")
+      (replace-match "Doc two")
+      (goto-char (point-max))
+      (bragi--fontify (point-min) (point-max))
+      (let ((after (car (bragi-test--bragi-overlays))))
+        (should after)
+        (should (string-match-p
+                 "Doc two"
+                 (substring-no-properties (overlay-get after 'display))))))))
+
+(ert-deftest bragi/a-docstring-that-is-no-longer-one-loses-its-rendering ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    ;; Code in front of the string: the docstring is a value now.
+    (goto-char (point-min))
+    (search-forward "\"\"\"Doc.\"\"\"")
+    (goto-char (match-beginning 0))
+    (insert "x = 1\n")
+    (goto-char (point-max))
+    (bragi--fontify (point-min) (point-max))
+    (should (= 0 (bragi-test--overlays)))))
+
+(ert-deftest bragi/a-reader-that-fails-leaves-the-source-alone ()
+  "A failure in one reader must not lose the fontification of the buffer."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (cl-letf (((symbol-function 'bragi--python-text)
+               (lambda (_beg _end) (error "The reader broke"))))
+      (should (null (bragi--fontify (point-min) (point-max))))
+      (should (= 0 (bragi-test--overlays))))
+    ;; And the pass after it draws what it can, with the reader back.
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))))
+
+(ert-deftest bragi/the-cache-forgets-the-oldest-entry-and-keeps-the-rest ()
+  (let ((bragi-cache-size 8)
+        (bragi--cache (make-hash-table :test #'equal))
+        (bragi--cache-order nil))
+    (dotimes (i 20)
+      (bragi--cache-put (list 'python (format "doc %d" i)) "rendered"))
+    (should (<= (hash-table-count bragi--cache) 8))
+    (should (gethash (list 'python "doc 19") bragi--cache))
+    (should-not (gethash (list 'python "doc 0") bragi--cache))))
+
+(ert-deftest bragi/a-cache-of-no-size-is-no-cache ()
+  (let ((bragi-cache-size 0)
+        (bragi--cache (make-hash-table :test #'equal))
+        (bragi--cache-order nil))
+    (dotimes (i 5)
+      (bragi--cache-put (list 'python (format "doc %d" i)) "rendered"))
+    (should (= 0 (hash-table-count bragi--cache)))))
+
+;;
+;; ====== Against real files ======
+;;
+
+(defun bragi-test--corpus (regexp directory limit)
+  "Return up to LIMIT files under DIRECTORY whose name matches REGEXP."
+  (when (file-directory-p directory)
+    (seq-take (directory-files-recursively directory regexp nil t) limit)))
+
+(defvar bragi-test--python-corpus
+  (or (bragi-test--corpus "\\.py\\'" "/usr/lib/python3.13" 15)
+      (bragi-test--corpus "\\.py\\'" "/usr/lib/python3" 15))
+  "Some Python files of the machine, or nil when it has none.")
+
+(defvar bragi-test--elisp-corpus
+  (or (bragi-test--corpus "\\.el\\(\\.gz\\)?\\'"
+                          (expand-file-name "../lisp" data-directory) 15)
+      (bragi-test--corpus "\\.el\\'" (expand-file-name "lisp" source-directory) 15))
+  "Some Emacs Lisp files of the machine, or nil when it has none.")
+
+(ert-deftest bragi/a-corpus-of-python-files-is-read-without-an-error ()
+  "Every docstring of a sample of the machine's Python, read and rendered."
+  (skip-unless bragi-test--python-corpus)
+  (skip-unless (bragi-test--markdown-ready-p))
+  (let ((docstrings 0))
+    (dolist (file bragi-test--python-corpus)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (python-mode)
+        (dolist (range (seq-take (bragi--python-ranges (point-min) (point-max)) 20))
+          (setq docstrings (1+ docstrings))
+          (let ((text (bragi--python-text (car range) (cdr range))))
+            (should (stringp (bragi--normalize text 'python)))
+            (should (stringp (bragi--render-string text 'python)))))))
+    (should (> docstrings 0))))
+
+(ert-deftest bragi/a-corpus-of-emacs-lisp-files-is-read-without-an-error ()
+  (skip-unless bragi-test--elisp-corpus)
+  (let ((docstrings 0)
+        (comments 0))
+    (dolist (file bragi-test--elisp-corpus)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (emacs-lisp-mode)
+        (dolist (range (bragi--elisp-ranges (point-min) (point-max)))
+          (setq docstrings (1+ docstrings))
+          (should (stringp (bragi--normalize
+                            (bragi--elisp-text (car range) (cdr range)) 'elisp))))
+        (dolist (range (bragi--comment-ranges (point-min) (point-max)))
+          (setq comments (1+ comments))
+          (should (stringp (bragi--normalize
+                            (bragi--comment-text (car range) (cdr range))
+                            'comment))))))
+    (should (> docstrings 0))
+    (should (> comments 0))))
+
+;;

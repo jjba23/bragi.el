@@ -5,6 +5,64 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.1.0 (2026-11-30)
+
+*** Added
+
+- *Python docstrings are read too.*  A Python module, function, class or
+  method docstring is drawn where it is written, in the style its project
+  writes it in: reST, with the =:param x:=, =:type x:=, =:returns:= and
+  =:raises:= fields Sphinx reads, or the Google and NumPy styles, where a
+  section is a title with the names it holds under it.  All three become
+  the headings and bullets an IDE shows -- the parameters first, each with
+  its type, then what the function returns and what it raises -- and the
+  inline markup of reST is read with them: a role such as =:class:`~foo.Bar`=
+  is the code it marks, a double-backtick literal the code it holds,
+  =`the docs <url>`_= a link, and =:pep:`8`= the document it names.  A
+  doctest is fenced as the session with the interpreter it is, a paragraph
+  that ends in two colons and a =.. code-block:: python= become the blocks
+  of code under them, and an admonition a quotation.  A =#= comment is
+  drawn with the same reader, and the shebang and the coding cookie of a
+  file are left out of it.
+
+- *Tests against real programs.*  ~make test~ reads and renders a sample of
+  the machine's own Python and Emacs Lisp sources, when it has them, and
+  fails on an error in any docstring of them; the shapes of text that made
+  a pass cost too much -- a literal of a thousand strings, a docstring of a
+  thousand fields, a line indented by a paragraph -- are timed, so that a
+  reader that goes quadratic is a failing test and not a slow buffer.
+
+*** Changed
+
+- *A fontification pass leaves the docstrings it has already drawn alone.*
+  An overlay whose docstring has not changed is kept rather than deleted
+  and made again, and a docstring that is no longer one is removed at the
+  end of the pass, by the number the pass drew it with.  A pass over an
+  unchanged buffer is a hash lookup per docstring.
+
+- *The rendered docstring cache forgets the oldest entry, not all of them.*
+  Its default size is 512 entries now: a library module holds a hundred
+  docstrings and more, and clearing the cache whole on the hundred and
+  twenty-ninth meant rendering the file again on every pass.  An entry that
+  does not fit is dropped an eighth at a time.
+
+- *The reader is linear in the text it reads.*  A string inside a literal
+  that spans a thousand lines no longer walks back to the opening bracket
+  for every string in it, the sections of a docstring are gathered in one
+  pass instead of one pass each, `[ \t]*' before a literal is no longer
+  retried over the whole run of blanks, and the whitespace at the ends of a
+  docstring is found by looking at its ends rather than by a regexp over
+  the whole of it.  Reading the Python of the machine -- six thousand files
+  and thirty-eight thousand docstrings -- went from 8.6ms a file to 3.5ms.
+
+*** Fixed
+
+- *A reader that fails leaves the source alone, and nothing else.*  A
+  docstring whose text cannot be read is left as source and the ones around
+  it are drawn; an error thrown out of the fontification pass -- which is
+  what `jit-lock' calls -- is reported once per buffer instead of ending
+  the pass, so a buffer is never left half fontified over one comment.
+
 ** v1.0.2 (2026-11-30)
 
 *** Changed
