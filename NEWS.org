@@ -5,6 +5,41 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.3.0 (2026-11-30)
+
+*** Added
+
+- *JavaScript and TypeScript docstrings are read too.*  A JSDoc or TSDoc
+  comment -- the ~/** ... */~ a JavaScript or TypeScript file documents a
+  declaration with -- is drawn where it is written: its ~/**~, its ~ * ~
+  gutter and its ~*/~ go, the HTML a comment is written with is read as
+  HTML, ~{@link Foo|label}~ is the code it marks, and its
+  ~@param {Type} name~, ~@returns {Type}~ and ~@throws {Type}~ blocks
+  become the sections an IDE puts around a signature, each parameter in its
+  own bullet with its type.  An ~@example~ is fenced as the code it is, with
+  the ~<caption>~ JSDoc allows above it; a modifier such as ~@private~ or
+  ~@static~ is the signature's business and is left out; and a tag nobody
+  wrote a reader for still gets a section, so no ~@tag~ is left standing in
+  the prose.  A ~//~ comment is read as prose, not as JSDoc, which is
+  written with ~/**~ and no other form.
+
+- *The mode follows the modes that write JSDoc.*  ~js-mode~, ~js-ts-mode~,
+  ~js2-mode~, ~rjsx-mode~, ~typescript-mode~, ~typescript-ts-mode~ and
+  ~tsx-ts-mode~ are turned on with it, and a buffer that writes no
+  docstring -- JSON, which ~js-mode~ also turns on -- is left alone.
+
+- *The reader knows where a comment is not one.*  A ~/**~ written inside a
+  string, a regular expression or a template literal begins no comment, so
+  the text of a JavaScript file is read through its quotes the way the
+  Python, Scheme and Emacs Lisp readers read theirs.
+
+*** Changed
+
+- *~bragi-languages~ and ~bragi-comment-languages~ name the new language.*
+  ~javascript~ is in both by default, and in their types, so a buffer that
+  writes JSDoc is read without anything being set; leaving it out leaves
+  the comment as source, like every other language.
+
 ** v1.2.4 (2026-11-30)
 
 *** Changed
