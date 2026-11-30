@@ -5,6 +5,20 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.3.2 (2026-11-30)
+
+*** Fixed
+
+- *The sift job installs what it runs on.*  The action runs the sift checkout
+  it ships with a ~guile~ from the runner's packages, and a runner has neither
+  sift nor Guile until one is installed: the job 1.3.1 added failed in its
+  first step -- "no sift on the PATH and no guile to run with, and neither
+  guix nor nix to build one" -- while the suite and the lint job beside it
+  passed.  One ~apt-get~ provides it, and the step links the plain name itself
+  where a non-interactive install leaves it unset, so the tag that carries
+  this release is the first whose run of the workflow is green from the first
+  step to the last.
+
 ** v1.3.1 (2026-11-30)
 
 *** Changed
