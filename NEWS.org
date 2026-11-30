@@ -5,6 +5,63 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.3.1 (2026-11-30)
+
+*** Changed
+
+- *The tree is laid out by sift, from one configuration.*  Every file of the
+  package -- the readers, the pipeline, the suite, the lint script and
+  ~maak.scm~ -- is formatted by [[https://github.com/jjba23/sift][sift]], and ~sift.yaml~ is what it reads: a
+  form's body is two columns in from its opener, the clauses of ~maak.scm~ are
+  written with square brackets as Guile's own sources write them, and the soft
+  line limit is 96 columns, because what a docstring reader cannot break is a
+  file header, a regular expression and a URL rather than code.  The rules that
+  would misread Emacs Lisp are named in that file with the reason they are left
+  out -- a dynamic binding of a special variable is not an unused binding, ~eq~
+  on a character is identity in Emacs Lisp, and ~;;~ is a comment at any level
+  in a file whose ~;;;~ opens a section -- so nothing is silenced anonymously,
+  and a reader can argue with the reason.
+
+- *The lint is two readers and one gate.*  ~maak lint~ runs checkdoc,
+  package-lint and sift, in that order, and a finding of sift's at warning
+  fails the build as checkdoc's do; it is skipped with a line where sift is not
+  on ~PATH~, the way the rendering tests skip without ~markdown-mode~.  ~maak
+  sift~ is that check on its own, ~maak format-all~ is the repair -- it is not
+  called ~format~, which is the procedure the release's own messages are
+  written with -- and the GitHub workflow runs sift as a job of its own, pinned
+  at ~v1.40.5~, so a change that is not formatted is red before it is merged.
+
+- *The code points are named constants, and the reason is written down.*  sift
+  reads a ~#'~-dispatch and the letter after it as two tokens, so ~#x110000~
+  becomes ~# x110000~ and the file no longer reads.  The limits the readers
+  test for are constants now -- ~bragi--code-point-limit~, and the surrogate
+  range of the Python reader -- with the hexadecimal spelling kept where a
+  reader of the source wants it: in the docstring.
+
+*** Fixed
+
+- *What a formatter could see, and what only a reader could.*  The characters
+  the readers compare are compared with ~eql~; the ~let*~ bindings that
+  shadowed a name to narrow it were renamed to say what they hold; and the
+  ~if~ forms whose test was negated were read again.  Five of the nine had
+  more than one else branch, which an ~unless~ would run as part of its body:
+  the formatter's own fix for that rule, applied as it ships, changes what the
+  function does, and the two readers it touched looped over the same lines
+  until the suite ran out of time.
+
+- *The Texinfo block commands are one alternation each.*  ~@example~,
+  ~@lisp~, ~@smallexample~, ~@smalllisp~ and ~@verbatim~ were spelled out in
+  full at three places in the reader, and the commands that open a list at
+  one more; they are two constants now, read from where the reader matches a
+  line.
+
+- *A file says what it is, everywhere it says it.*  The suite ends with
+  ~(provide 'bragi-test)~ and the lint script with ~(provide 'bragi-lint)~, as
+  the package's own files end with the feature they provide; the docstrings
+  whose first line ran past the 74 columns the manual asks for were reworded,
+  as were the four file headers that ran past 96; a redundant ~progn~ and a
+  ~cond~ clause with no body were read for what they meant.
+
 ** v1.3.0 (2026-11-30)
 
 *** Added
