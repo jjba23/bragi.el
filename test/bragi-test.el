@@ -7,9 +7,10 @@
 
 ;; Every reader is a pure function of the text it is given, so most of
 ;; these call it and compare strings; the rest put bragi in a buffer and
-;; read what the overlays show.  A test that needs `markdown-mode' -- the
-;; renderer -- is skipped on a machine that does not have it, rather than
-;; failing for a reason that is not the package's.
+;; read what the overlays show.  A test that needs something the machine
+;; may not have -- `markdown-mode' for the renderer, the Rust grammar for
+;; `rust-ts-mode' -- is skipped where it is missing, rather than failing
+;; for a reason that is not the package's.
 ;;
 ;;   maak test
 
@@ -39,6 +40,17 @@
 (defun bragi-test--markdown-ready-p ()
   "Return non-nil when the Markdown renderer a docstring needs is there."
   (progn (require 'markdown-mode nil t) (fboundp 'gfm-view-mode)))
+
+(defun bragi-test--rust-ready-p ()
+  "Return non-nil when a Rust buffer can be opened here.
+
+`rust-ts-mode' being defined is not enough: it parses with the Rust grammar,
+and an Emacs that installs grammars on demand asks whether to install a
+missing one -- a question is not an answer a batch run can give, and asking it
+failed six tests on a runner that had no grammar rather than skipping them."
+  (and (fboundp 'rust-ts-mode)
+       (progn (require 'treesit nil t)
+              (treesit-language-available-p 'rust))))
 
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
@@ -373,7 +385,7 @@ nobody reads the file they drift in."
 
 (ert-deftest bragi/a-rust-run-of-doc-comments-is-one-docstring ()
   "The lines of a `///' run are one docstring, and `////' is not one."
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (insert (concat "/// Adds two numbers.\n///\n/// More.\n"
@@ -391,7 +403,7 @@ nobody reads the file they drift in."
                      "Inner docs.")))))
 
 (ert-deftest bragi/a-rust-block-doc-comment-loses-its-gutter ()
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (insert "/**\n * Adds two numbers.\n *\n * More.\n */\nfn add() {}\n")
@@ -428,7 +440,7 @@ nobody reads the file they drift in."
 
 (ert-deftest bragi/a-rust-doc-comment-is-drawn-in-place ()
   (skip-unless (bragi-test--markdown-ready-p))
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (insert (concat "/// Adds two numbers.\n///\n/// # Examples\n///\n"
@@ -513,7 +525,7 @@ nobody reads the file they drift in."
                  "Pass `foo.`")))
 
 (ert-deftest bragi/the-mode-follows-rust-too ()
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (should bragi-mode)))
@@ -656,7 +668,7 @@ nobody reads the file they drift in."
                    "A block comment.\n\nWith `code` in it."))))
 
 (ert-deftest bragi/a-documentation-comment-is-not-a-plain-one ()
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (insert (concat "// A plain comment.\n\n/// A doc comment.\n"
@@ -704,7 +716,7 @@ nobody reads the file they drift in."
 
 (ert-deftest bragi/a-language-can-be-left-out ()
   (skip-unless (bragi-test--markdown-ready-p))
-  (skip-unless (fboundp 'rust-ts-mode))
+  (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
     (rust-ts-mode)
     (insert "/// Docs.\n// A comment.\nfn f() {}\n")
