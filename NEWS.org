@@ -5,6 +5,38 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.6.0 (2026-11-30)
+
+*** Added
+
+- *The modes bragi turns itself on in are a customization.*  `bragi-mode-hooks`
+  is the list of mode hooks the mode enables itself in, and it can be set the
+  way any variable is: `M-x customize-variable`, a `setq` in a configuration,
+  or `custom-set-variables` from a custom file.  A variable watcher moves the
+  enabling when the list changes, so a mode dropped from it stops being turned
+  on in the buffers opened after it and one added is turned on without a
+  restart; a `let`-binding of the list moves nothing, since a reader binding
+  it is asking what a change would do rather than making one.  A major mode
+  that bragi has never heard of is still turned on with the one line every
+  entry in the list is.
+
+- *The customizations and the faces are three groups.*  `bragi-reading` (what
+  is read, and what a pass may cost), `bragi-modes` (`bragi-mode-hooks`) and
+  `bragi-faces` (the six faces), under the `bragi` group, so an `M-x
+  customize-group` on `bragi` shows what a reader can change rather than one
+  flat list of everything, and `customize-group` on `bragi-faces` opens the
+  look alone.
+
+- *The package has documentation, and it is drawn as well as written.*
+  `doc/how-it-works.md` is the pass, the cache, the overlays and what a pass
+  costs; `doc/readers.md` is each syntax -- Javadoc and KDoc, Texinfo and
+  Scribble, rustdoc, JSDoc, Python's reST and its two styles, the Emacs Lisp
+  reader and the comments -- through the three questions a reader answers; and
+  `doc/customizing.md` is the guide to the three groups, with a recipe for
+  each change readers ask for.  Each page is drawn in Mermaid, on its own
+  canvas and in colours of its own, so a diagram reads the same in a light
+  theme and in a dark one.
+
 ** v1.5.0 (2026-11-30)
 
 *** Changed
