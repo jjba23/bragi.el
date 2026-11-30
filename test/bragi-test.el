@@ -52,6 +52,16 @@ failed six tests on a runner that had no grammar rather than skipping them."
        (progn (require 'treesit nil t)
               (treesit-language-available-p 'rust))))
 
+(defun bragi-test--typescript-ready-p ()
+  "Return non-nil when a TypeScript buffer can be opened here.
+
+`typescript-ts-mode' parses with the TypeScript grammar, which is not
+installed everywhere; a machine without it skips these tests rather than
+answering the question an Emacs asks before it installs one."
+  (and (fboundp 'typescript-ts-mode)
+       (progn (require 'treesit nil t)
+              (treesit-language-available-p 'typescript))))
+
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
   (length (cl-remove-if-not (lambda (overlay) (overlay-get overlay 'bragi))
@@ -966,6 +976,161 @@ nobody reads the file they drift in."
   "A `#' comment may say `::' or `:param:' without meaning either."
   (should (equal (bragi--normalize "A path such as :func:`x`." 'comment)
                  "A path such as :func:`x`.")))
+
+;;
+;; ====== JavaScript and TypeScript ======
+;;
+
+(ert-deftest bragi/a-jsdoc-comment-is-found-and-a-string-is-not ()
+  "A `/**' written in a string or a template literal begins no comment."
+  (with-temp-buffer
+    (js-mode)
+    (insert (concat "const s = \"/** not doc */\";\n"
+                    "const t = `/** neither ${x} */`;\n"
+                    "/* plain */\n/** Doc. */\nfunction f() {}\n"))
+    (let ((ranges (bragi--javascript-ranges (point-min) (point-max))))
+      (should (= (length ranges) 1))
+      (should (equal (buffer-substring-no-properties
+                      (car (car ranges)) (cdr (car ranges)))
+                     "/** Doc. */")))))
+
+(ert-deftest bragi/a-jsdoc-comment-loses-its-gutter ()
+  (with-temp-buffer
+    (js-mode)
+    (insert "/**\n * Adds two numbers.\n * @param {number} a the first\n */\n")
+    (should (equal (bragi--jsdoc-text (point-min) (point-max))
+                   "Adds two numbers.\n@param {number} a the first"))))
+
+(ert-deftest bragi/jsdoc-tags-become-sections ()
+  (let ((markdown (bragi--normalize
+                   (concat "Adds two numbers.\n\n"
+                           "@param {number} a - the first addend\n"
+                           "@param {number} [b=2] the second addend\n"
+                           "@returns {number} the sum\n"
+                           "@throws {TypeError} when either is not a number\n")
+                   'javascript)))
+    (should (string-match-p "^### Parameters$" markdown))
+    (should (string-match-p (regexp-quote "- `a` (*number*) — the first addend")
+                            markdown))
+    (should (string-match-p
+             (regexp-quote "- `b = 2` (*number*) — the second addend")
+             markdown))
+    (should (string-match-p "^### Returns$" markdown))
+    (should (string-match-p (regexp-quote "- `number` — the sum") markdown))
+    (should (string-match-p "^### Throws$" markdown))
+    (should-not (string-match-p "@param" markdown))))
+
+(ert-deftest bragi/a-jsdoc-example-is-fenced ()
+  (let ((markdown (bragi--normalize
+                   (concat "Adds.\n\n"
+                           "@example <caption>Adding</caption>\nadd(1, 2)\n")
+                   'javascript)))
+    (should (string-match-p "^### Examples$" markdown))
+    (should (string-match-p "^```js$" markdown))
+    (should (string-match-p "Adding" markdown))
+    (should (string-match-p "add(1, 2)" markdown))
+    ;; The fence is opened and closed, and nothing else is.
+    (should (= 2 (bragi-test--occurrences "```" markdown))))
+  ;; A tag written inside a fenced block of the prose is code, not a tag.
+  (let ((markdown (bragi--normalize
+                   "An example:\n\n```ts\n@decorator\nclass X {}\n```\n"
+                   'javascript)))
+    (should-not (string-match-p "^### " markdown))
+    (should (string-match-p "@decorator" markdown))))
+
+(ert-deftest bragi/jsdoc-inline-tags-are-the-code-they-name ()
+  (should (equal (bragi--normalize "Use {@link Foo#bar|the bar}." 'javascript)
+                 "Use `the bar`."))
+  (should (equal (bragi--normalize "Use {@linkcode Baz}." 'javascript)
+                 "Use `Baz`."))
+  (should (equal (bragi--normalize "See {@tutorial getting-started}." 'javascript)
+                 "See `getting-started`."))
+  ;; `@see' is a section, and a link in it is still the code it names.
+  (should (equal (bragi--normalize "@see {@link add}" 'javascript)
+                 "### See also\n`add`"))
+  (should (string-match-p "^### Todo$"
+                          (bragi--normalize "@todo revisit the null case"
+                                            'javascript))))
+
+(ert-deftest bragi/a-jsdoc-modifier-is-not-prose ()
+  "A `@private' or a `@static' is the signature's business, not the prose's."
+  (let ((markdown (bragi--normalize
+                   "Adds.\n\n@private\n@static\n@returns {number} the sum\n"
+                   'javascript)))
+    (should-not (string-match-p "Private\\|Static" markdown))
+    (should (string-match-p "^### Returns$" markdown))))
+
+(ert-deftest bragi/a-jsdoc-comment-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (js-mode)
+    (insert (concat "/**\n * Adds two numbers.\n"
+                    " * @param {number} a the first\n */\n"
+                    "function add(a, b) { return a + b; }\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Adds two numbers" display))
+      (should (string-match-p "Parameters" display))
+      (should-not (string-match-p "/\\*\\*" display))
+      (should (eq (get-text-property (string-match "Adds" display) 'face display)
+                  'bragi-prose))
+      (should (eq (get-text-property (string-match "Parameters" display)
+                                     'face display)
+                  'bragi-heading))
+      (should (eq (car-safe (get-text-property (string-match "\\ba\\b" display)
+                                               'face display))
+                  'bragi-code)))))
+
+(ert-deftest bragi/the-mode-follows-javascript-too ()
+  (with-temp-buffer
+    (js-mode)
+    (should bragi-mode)))
+
+(ert-deftest bragi/the-mode-follows-typescript-too ()
+  (skip-unless (bragi-test--typescript-ready-p))
+  (with-temp-buffer
+    (typescript-ts-mode)
+    (should (eq (bragi--language) 'javascript))
+    (should bragi-mode)))
+
+(ert-deftest bragi/a-typescript-doc-comment-is-read ()
+  (skip-unless (bragi-test--typescript-ready-p))
+  (with-temp-buffer
+    (typescript-ts-mode)
+    (insert (concat "/**\n * Adds two numbers.\n *\n"
+                    " * @param a - the first\n * @returns the sum\n */\n"
+                    "function add(a: number, b: number): number"
+                    " { return a + b; }\n"))
+    (let ((ranges (bragi--javascript-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--jsdoc-text (car (car ranges)) (cdr (car ranges)))
+                     (concat "Adds two numbers.\n\n@param a - the first\n"
+                             "@returns the sum"))))))
+
+(ert-deftest bragi/a-javascript-comment-is-prose ()
+  "A `//' comment is not JSDoc: only `/**' is, and `@param' in it is prose."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (js-mode)
+    (insert (concat "// Set x, and see `foo`.\n"
+                    "// @param {string} x - an ordinary word here\n"
+                    "const x = 1;  // a trailing comment\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Set x, and see foo" display))
+      (should-not (string-match-p "Parameters" display)))))
 
 ;;
 ;; ====== The cost of reading a file ======

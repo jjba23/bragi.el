@@ -10,9 +10,9 @@
 
 ;; A comment that is not documentation is still prose, and it is written in
 ;; the same syntaxes the docstrings are: a `//' or `/* */' comment in Java,
-;; Kotlin or Rust is Markdown already (and a Javadoc or rustdoc tag in it still
-;; means what it means), and a Scheme `;' or a Python `#' comment is prose,
-;; where `@' is an ordinary character.
+;; Kotlin, Rust, JavaScript or TypeScript is Markdown already (and a Javadoc
+;; or rustdoc tag in it still means what it means), and a Scheme `;' or a
+;; Python `#' comment is prose, where `@' is an ordinary character.
 ;;
 ;; This reads them: the marks of a run of line comments go and the paragraphs
 ;; they make are laid out, a Scheme or Emacs Lisp line of three semicolons is
@@ -29,6 +29,7 @@
 (defconst bragi--comment-syntax
   '((jvm :line "//" :open "/*" :close "*/")
     (rust :line "//" :open "/*" :close "*/")
+    (javascript :line "//" :open "/*" :close "*/")
     (scheme :line ";" :open "#|" :close "|#")
     (python :line "#")
     (elisp :line ";"))
@@ -138,9 +139,9 @@ read on every fontification pass."
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
 A JVM or Rust comment is read the way that language's documentation is,
-and a Scheme, Emacs Lisp or Python one as plain prose, where Texinfo's
-`@' is an ordinary character."
-  (if (memq language '(scheme elisp python)) 'comment language))
+and a Scheme, Emacs Lisp, Python or JavaScript one as plain prose, where
+Texinfo's `@' and JSDoc's `@param' are ordinary characters."
+  (if (memq language '(scheme elisp python javascript)) 'comment language))
 
 (defun bragi--comment-cookie-p (start)
   "Return non-nil when the comment that starts at START is a `;;;###' cookie.

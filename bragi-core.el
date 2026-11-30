@@ -48,13 +48,14 @@ does not fit and looks up the rest."
   :type 'natnum
   :group 'bragi)
 
-(defcustom bragi-languages '(jvm scheme rust elisp python)
+(defcustom bragi-languages '(jvm scheme rust javascript elisp python)
   "The docstring syntaxes this renders.
 `jvm' is Java and Kotlin, `scheme' is Scheme and Guile, `rust' is Rust,
-`elisp' is Emacs Lisp, and `python' is Python.  A language left out is left
-as source, with its comments still read when `bragi-comments' says so."
-  :type '(set (const jvm) (const scheme) (const rust) (const elisp)
-              (const python))
+`javascript' is JavaScript and TypeScript, `elisp' is Emacs Lisp, and
+`python' is Python.  A language left out is left as source, with its
+comments still read when `bragi-comments' says so."
+  :type '(set (const jvm) (const scheme) (const rust) (const javascript)
+              (const elisp) (const python))
   :group 'bragi)
 
 (defcustom bragi-comments t
@@ -68,12 +69,12 @@ documentation comment, which the docstring readers draw."
   :type 'boolean
   :group 'bragi)
 
-(defcustom bragi-comment-languages '(jvm scheme rust elisp python)
+(defcustom bragi-comment-languages '(jvm scheme rust javascript elisp python)
   "The languages whose ordinary comments are rendered.
 Only read when `bragi-comments' is non-nil; a language left out
 keeps its comments as source."
-  :type '(set (const jvm) (const scheme) (const rust) (const elisp)
-              (const python))
+  :type '(set (const jvm) (const scheme) (const rust) (const javascript)
+              (const elisp) (const python))
   :group 'bragi)
 
 (defconst bragi-signature-width 80
@@ -391,13 +392,20 @@ is left as it was written, because its blank lines are the code."
   "Return the docstring syntax of this buffer, or nil.
 
 It is `jvm' for Java and Kotlin, `scheme' for Scheme and Guile, `rust' for
-Rust, `elisp' for Emacs Lisp, and `python' for Python."
-  (cond ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
+Rust, `javascript' for JavaScript and TypeScript, `elisp' for Emacs Lisp,
+and `python' for Python.  A buffer that writes no docstring -- JSON, which
+`js-mode' also turns on -- has none."
+  (cond ((derived-mode-p 'js-json-mode 'json-mode 'json-ts-mode)
+         nil)
+        ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
          'jvm)
         ((derived-mode-p 'scheme-mode 'scheme-ts-mode)
          'scheme)
         ((derived-mode-p 'rust-mode 'rust-ts-mode 'rustic-mode)
          'rust)
+        ((derived-mode-p 'js-mode 'js-ts-mode 'js2-mode 'rjsx-mode
+                         'typescript-mode 'typescript-ts-mode 'tsx-ts-mode)
+         'javascript)
         ((derived-mode-p 'python-mode 'python-ts-mode)
          'python)
         ((derived-mode-p 'emacs-lisp-mode 'lisp-interaction-mode

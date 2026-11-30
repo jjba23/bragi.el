@@ -7,12 +7,12 @@
 ;;; Commentary:
 ;;
 ;; bragi.el is an Emacs Lisp package, so its tasks are batch Emacs runs.  The
-;; package is nine files, and they load in one order -- the readers, then the
+;; package is ten files, and they load in one order -- the readers, then the
 ;; file that requires them -- so that order is written here and `compile' hands
 ;; it to the byte compiler whole.
 ;;
 ;;   maak            the gate: byte-compile, test, lint
-;;   maak compile    byte-compile the nine
+;;   maak compile    byte-compile the ten
 ;;   maak test       the ERT suite, or the tests whose names match a pattern
 ;;   maak lint       checkdoc and package-lint, as an archive runs them
 ;;   maak check      the gate from a clean tree
@@ -43,6 +43,7 @@
     "bragi-texinfo.el"
     "bragi-javadoc.el"
     "bragi-rust.el"
+    "bragi-jsdoc.el"
     "bragi-elisp.el"
     "bragi-python-doc.el"
     "bragi-python.el"

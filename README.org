@@ -10,11 +10,12 @@ a newcomer to Valhöll with a verse. This package is the small half of that:
 a docstring, read as the documentation it is, in the buffer it was written
 in.
 
-A Javadoc or KDoc comment, a Rust doc comment, a Scheme docstring, a Python
-docstring and an Emacs Lisp docstring are each written in a syntax of their
-own -- HTML and at-tags, Markdown with rustdoc's scaffolding, Texinfo, reST
-or the Google and NumPy styles, or a string the reader has to be asked
-about. Read as source they are harder than the documentation they carry.
+A Javadoc or KDoc comment, a Rust doc comment, a JSDoc comment, a Scheme
+docstring, a Python docstring and an Emacs Lisp docstring are each written
+in a syntax of their own -- HTML and at-tags, Markdown with rustdoc's
+scaffolding, Markdown with JSDoc's at-tags around it, Texinfo, reST or the
+Google and NumPy styles, or a string the reader has to be asked about. Read
+as source they are harder than the documentation they carry.
 Bragi draws the documentation instead: an overlay with a ~display~ string
 replaces the comment or the string while point is elsewhere, and the source
 comes back the moment point enters it, so editing never sees the rendering
@@ -35,6 +36,12 @@ and saving never writes it.
 - a Rust doc comment loses its ~///~ or ~//!~, the ~# ~ scaffolding rustdoc
   compiles without showing, and the link definitions rustdoc keeps to
   itself, leaving the Markdown it is written in;
+- a JSDoc comment, in JavaScript or TypeScript, loses its ~/**~, ~ * ~ gutter
+  and ~*/~; its ~@param {Type} name~, ~@returns {Type}~ and ~@throws {Type}~
+  blocks become the sections an IDE puts around a signature, each parameter
+  in its own bullet with its type, an ~@example~ is fenced as the code it
+  is -- with the ~<caption>~ above it -- and ~{@link Target|label}~ is read
+  as the code it marks;
 - a Python docstring loses its quotes and the indentation it shares with the
   code around it; its ~:param x:~, ~:type x:~, ~:returns:~ and ~:raises:~ fields
   (or its Google and NumPy ~Args:~, ~Returns:~ and ~Raises:~ sections) become
@@ -73,10 +80,10 @@ It needs Emacs 29.1 and [[https://github.com/jrblevin/markdown-mode][markdown-mo
 * Usage
 
 ~bragi-mode~ is a buffer-local minor mode, and it is turned on where a
-docstring can be written: the Java, Kotlin, Scheme, Rust, Python and Emacs
-Lisp modes, both their classic and tree-sitter variants. Nothing else is
-needed -- opening the file is the whole command. ~M-x bragi-mode~ turns it
-off in a buffer.
+docstring can be written: the Java, Kotlin, Scheme, Rust, JavaScript,
+TypeScript, Python and Emacs Lisp modes, both their classic and tree-sitter
+variants. Nothing else is needed -- opening the file is the whole command.
+~M-x bragi-mode~ turns it off in a buffer.
 
 What is read is chosen by ~bragi-languages~ (which syntaxes have their
 docstrings read), ~bragi-comments~ (whether ordinary comments are read
@@ -96,6 +103,7 @@ The package is one file per thing it knows how to read:
 | ~bragi-javadoc.el~    | a Javadoc or KDoc comment, its HTML and its at-tags          |
 | ~bragi-texinfo.el~    | a Scheme docstring and the Texinfo or Scribble in it         |
 | ~bragi-rust.el~       | a Rust doc comment, as rustdoc reads it                      |
+| ~bragi-jsdoc.el~      | a JSDoc comment, its inline tags and its at-tags             |
 | ~bragi-elisp.el~      | an Emacs Lisp docstring, as the Emacs reader reads it        |
 | ~bragi-python.el~     | where a Python docstring is, and what text it holds          |
 | ~bragi-python-doc.el~ | the reST, Google or NumPy markup of a Python docstring       |
@@ -122,7 +130,9 @@ A docstring is read the way it is written: a Python one is taken from the
 string that opens a module, a function or a class -- never from a string
 that is a value -- and read through the reST, Google or NumPy markup it
 holds, a doctest being fenced as code because Markdown would read its ~>~
-as a quotation.
+as a quotation; a JavaScript one is taken from the ~/**~ a declaration is
+documented with, never from the ~/**~ a string, a regular expression or a
+template literal holds, and read through the at-tags it carries.
 
 What it costs is what the text takes to read.  Every reader is linear in
 the docstring it reads; a pass over a buffer looks up the rendering it drew
@@ -142,11 +152,11 @@ procedure with a docstring and the file is read as the program it is:
 
 #+begin_src sh
 maak            # the whole gate: clean, byte-compile, test, lint
-maak test       # the 85 ERT tests
+maak test       # the 96 ERT tests
 maak test -- python   # only the tests of the Python reader
-maak compile    # byte-compile the nine files, in the order they load
+maak compile    # byte-compile the ten files, in the order they load
 maak lint       # checkdoc and package-lint, as an archive runs them
-maak release -- minor # bump, gate, commit, tag, push and publish
+maak release 1.3.0    # gate, commit, tag, push and publish
 #+end_src
 
 ~maak --list~ prints the tasks with their documentation, and
