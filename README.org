@@ -86,6 +86,27 @@ the ~bragi-*~ faces, which inherit the fonts and colours of the theme, so
 ~bragi-max-size~ (a larger docstring is left as source) and
 ~bragi-cache-size~.
 
+* The files
+
+The package is one file per thing it knows how to read:
+
+| file                  | what it holds                                               |
+|-----------------------+-------------------------------------------------------------|
+| ~bragi-core.el~       | the faces, the customizations, and the text functions every reader is written with |
+| ~bragi-javadoc.el~    | a Javadoc or KDoc comment, its HTML and its at-tags          |
+| ~bragi-texinfo.el~    | a Scheme docstring and the Texinfo or Scribble in it         |
+| ~bragi-rust.el~       | a Rust doc comment, as rustdoc reads it                      |
+| ~bragi-elisp.el~      | an Emacs Lisp docstring, as the Emacs reader reads it        |
+| ~bragi-python.el~     | where a Python docstring is, and what text it holds          |
+| ~bragi-python-doc.el~ | the reST, Google or NumPy markup of a Python docstring       |
+| ~bragi-comments.el~   | the comments that are not documentation                      |
+| ~bragi.el~            | the pipeline: the language of a buffer, the renderer, the cache, the overlays, the mode |
+
+A reader can be read on its own: ~bragi-python-doc.el~ is about text and
+knows nothing of buffers, and ~bragi-python.el~ is about where a string is
+and knows nothing of reST.  Adding a language is a file for it and a line
+in ~bragi.el~.
+
 * How it works
 
 The rendering is a pure function of the docstring's text, cached by that
@@ -117,7 +138,7 @@ twenty a Lisp one, and none of them raised an error.
 * Tests
 
 #+begin_src sh
-make test    # 84 ERT tests
+make test    # 85 ERT tests
 make compile # byte-compile
 make lint    # package-lint and checkdoc, as an archive runs them
 #+end_src

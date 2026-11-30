@@ -5,6 +5,49 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.2.0 (2026-11-30)
+
+*** Changed
+
+- *The package is one file per thing it reads.*  ~bragi.el~ was three
+  thousand lines, and the mode shared them with every reader it has.  It is
+  nine files now:
+
+  - ~bragi-core.el~ -- the faces, the customizations and the text functions
+    every reader is written with;
+  - ~bragi-javadoc.el~, ~bragi-texinfo.el~, ~bragi-rust.el~, ~bragi-elisp.el~,
+    ~bragi-python.el~ and ~bragi-python-doc.el~ -- one syntax each: where its
+    docstrings are in a buffer, what text the source writes of them, and how
+    that text is read into Markdown;
+  - ~bragi-comments.el~ -- the comments that are not documentation;
+  - ~bragi.el~ -- the pipeline and the mode.
+
+  A reader can be read on its own now, and the file that draws a docstring
+  is not also the file that knows how a Python field list is written.
+
+- *The HTML a docstring is written with is read by the text helpers.*  The
+  Javadoc reader and the Rust one both read the HTML that Javadoc comments
+  and rustdoc comments are written with, so ~bragi--html-tags~, the two
+  table helpers and the entities moved to ~bragi-core.el~, and the Rust
+  reader no longer depends on the Javadoc one.
+
+- *A docstring is asked whether it is Texinfo before it is asked whether it
+  is Javadoc.*  The test for KDoc used to ask both, which tied the two
+  readers together; the order of the question belongs to the pipeline, and
+  it is the pipeline that asks it.
+
+*** Added
+
+- *~make lint~ reads every file of the package.*  The checks an archive runs
+  used to read ~bragi.el~ alone; they read the nine files now, with
+  ~package-lint-main-file~ telling package-lint that the files beside it
+  belong to one package rather than being nine packages of their own.
+
+- *The version is checked against the files that name it.*  A test compares
+  the ~Version:~ header, ~bragi-version~ and the heading of this file, so a
+  release that forgets one of the three fails the build rather than shipping
+  three answers.
+
 ** v1.1.0 (2026-11-30)
 
 *** Added

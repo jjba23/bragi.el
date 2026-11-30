@@ -53,6 +53,29 @@
       (setq start (match-end 0)))
     count))
 
+(defconst bragi-test--directory
+  (file-name-directory (file-truename load-file-name))
+  "The directory this file is in.")
+
+(defun bragi-test--package-file (name)
+  "Return the path of NAME, a file of the package."
+  (expand-file-name name bragi-test--directory))
+
+(ert-deftest bragi/the-version-is-one-version ()
+  "The header, the constant and the changelog name the same version.
+
+A release is the one moment the three can drift apart, and the one moment
+nobody reads the file they drift in."
+  (with-temp-buffer
+    (insert-file-contents (bragi-test--package-file "../bragi.el"))
+    (goto-char (point-min))
+    (should (re-search-forward "^;; Version: \\([0-9.]+\\)$" nil t))
+    (should (equal (match-string 1) bragi-version)))
+  (with-temp-buffer
+    (insert-file-contents (bragi-test--package-file "../NEWS.org"))
+    (goto-char (point-min))
+    (should (search-forward (format "** v%s " bragi-version) nil t))))
+
 (ert-deftest bragi/a-java-doc-comment-is-found-and-a-string-is-not ()
   "A `/**' in a string, and a plain `/*', are not documentation."
   (with-temp-buffer
