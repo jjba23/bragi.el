@@ -1,4 +1,4 @@
-;;; bragi.el --- Render docstrings and comments where they are written -*- lexical-binding: t -*-
+;;; bragi.el --- Render docstrings where they are written -*- lexical-binding: t -*-
 
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
@@ -137,7 +137,9 @@ pass of the mode; a language in `bragi-languages' that has no row is left as
 source, which is what a reader that is not loaded amounts to.")
 
 (defun bragi--reader (language &optional part)
-  "Return the reader of LANGUAGE, or its PART -- `ranges', `text', `markdown'."
+  "Return the reader of LANGUAGE, or its PART.
+
+PART is `ranges', `text' or `markdown'."
   (let ((row (alist-get language bragi--readers)))
     (when row
       ;; The row is what `alist-get' answered: the key is not in it.
@@ -179,56 +181,56 @@ a type and not a tag."
                 (if (and (not (memq language
                                     '(rust javascript comment elisp python)))
                          (or texinfo javadoc (string-match-p "^[ \t]*```" text)))
-                    (bragi--break-code markdown)
+                  (bragi--break-code markdown)
                   markdown))))
       ;; A `;' comment is prose, and its blank lines are the paragraph
       ;; breaks of the file: one blank line is the paragraph, not three.
       (if (eq language 'comment)
-          (bragi--squeeze-blank-lines out)
+        (bragi--squeeze-blank-lines out)
         out))))
 
 ;; ====== Rendering one docstring ======
 (defconst bragi--code-faces
   '(markdown-code-face markdown-inline-code-face markdown-pre-face
-    markdown-table-face markdown-language-keyword-face
-    markdown-language-info-face)
+                       markdown-table-face markdown-language-keyword-face
+                       markdown-language-info-face)
   "The Markdown faces whose text is code.")
 
 (defconst bragi--heading-faces
   '(markdown-header-face markdown-header-face-1 markdown-header-face-2
-    markdown-header-face-3 markdown-header-face-4 markdown-header-face-5
-    markdown-header-face-6 markdown-ts-heading-1 markdown-ts-heading-2
-    markdown-ts-heading-3 markdown-ts-heading-4 markdown-ts-heading-5
-    markdown-ts-heading-6 markdown-ts-setext-heading)
+                         markdown-header-face-3 markdown-header-face-4 markdown-header-face-5
+                         markdown-header-face-6 markdown-ts-heading-1 markdown-ts-heading-2
+                         markdown-ts-heading-3 markdown-ts-heading-4 markdown-ts-heading-5
+                         markdown-ts-heading-6 markdown-ts-setext-heading)
   "The Markdown faces whose text is a heading.")
 
 (defun bragi--face-for (face)
   "Return the face a Markdown run with FACE should be displayed in."
   (let ((faces (if (listp face) face (list face))))
     (cond
-     ((cl-some (lambda (candidate) (memq candidate bragi--heading-faces))
-               faces)
-      'bragi-heading)
-     ((cl-some (lambda (candidate) (memq candidate bragi--code-faces))
-               faces)
-      (cons 'bragi-code
-            (cl-remove-if (lambda (candidate)
-                            (memq candidate bragi--code-faces))
-                          faces)))
-     ((memq 'markdown-bold-face faces) 'bragi-strong)
-     ((memq 'markdown-italic-face faces) 'bragi-emphasis)
-     ((memq 'markdown-blockquote-face faces) 'bragi-emphasis)
-     ((memq 'markdown-link-face faces) 'bragi-link)
-     ((null face) 'bragi-prose)
-     ;; A Markdown face with none of its own -- the bullet of a list, a
-     ;; footnote mark -- is prose: left as it is, it would be the one run in
-     ;; the fixed-pitch family, and in upright text, in the whole docstring.
-     ((cl-every (lambda (candidate)
-                  (and (symbolp candidate)
-                       (string-prefix-p "markdown-" (symbol-name candidate))))
+      ((cl-some (lambda (candidate) (memq candidate bragi--heading-faces))
                 faces)
-      'bragi-prose)
-     (t face))))
+       'bragi-heading)
+      ((cl-some (lambda (candidate) (memq candidate bragi--code-faces))
+                faces)
+       (cons 'bragi-code
+             (cl-remove-if (lambda (candidate)
+                             (memq candidate bragi--code-faces))
+                           faces)))
+      ((memq 'markdown-bold-face faces) 'bragi-strong)
+      ((memq 'markdown-italic-face faces) 'bragi-emphasis)
+      ((memq 'markdown-blockquote-face faces) 'bragi-emphasis)
+      ((memq 'markdown-link-face faces) 'bragi-link)
+      ((null face) 'bragi-prose)
+      ;; A Markdown face with none of its own -- the bullet of a list, a
+      ;; footnote mark -- is prose: left as it is, it would be the one run in
+      ;; the fixed-pitch family, and in upright text, in the whole docstring.
+      ((cl-every (lambda (candidate)
+                   (and (symbolp candidate)
+                        (string-prefix-p "markdown-" (symbol-name candidate))))
+                 faces)
+       'bragi-prose)
+      (t face))))
 
 (defun bragi--restyle ()
   "Give the Markdown runs of the current buffer the docstring faces."
@@ -254,7 +256,7 @@ Markdown list gets the bullet the Markdown mode draws."
              (display (get-text-property position 'display string))
              (face (get-text-property position 'face string))
              (piece (if (and display (stringp display))
-                        display
+                      display
                       (substring-no-properties text))))
         (when face
           (put-text-property 0 (length piece) 'face face piece))
@@ -330,7 +332,7 @@ two renderings, not one."
       (delete-overlay overlay))))
 
 (defvar-local bragi--reported nil
-  "Whether a failure has been reported in this buffer.
+              "Whether a failure has been reported in this buffer.
 
 A reader that fails once fails on every fontification pass of the same
 text, and a message on each of them would be worse than the failure.")
@@ -344,7 +346,7 @@ so that a buffer whose text has not changed is not rebuilt every time
 jit-lock asks about a region of it.")
 
 (defun bragi--clear-stale (beg end)
-  "Remove the docstring overlays between BEG and END that this pass did not draw."
+  "Remove the overlays between BEG and END that this pass did not draw."
   (dolist (overlay (overlays-in beg end))
     (when (and (overlay-get overlay 'bragi)
                (/= (or (overlay-get overlay 'bragi-generation) -1)
@@ -375,12 +377,12 @@ With COMMENT, BEG..END is an ordinary comment, read with the reader
            ;; fontification pass.
            (text (ignore-errors
                    (if comment
-                       (let ((text (bragi--comment-text beg end)))
-                         ;; An Emacs comment quotes a symbol the way its
-                         ;; docstrings do.
-                         (if (eq language 'elisp)
-                             (bragi--elisp-to-markdown text)
-                           text))
+                     (let ((text (bragi--comment-text beg end)))
+                       ;; An Emacs comment quotes a symbol the way its
+                       ;; docstrings do.
+                       (if (eq language 'elisp)
+                         (bragi--elisp-to-markdown text)
+                         text))
                      (let ((reader (bragi--reader language 'text)))
                        (when reader (funcall reader beg end)))))))
       (when (and text (not (string-empty-p (bragi--trim text))))
@@ -411,18 +413,18 @@ A failure is reported once per buffer and the text is left as source."
       (with-silent-modifications
         (setq bragi--generation (1+ bragi--generation))
         (condition-case error
-            (progn
-              (when (memq language bragi-languages)
-                (let ((reader (bragi--reader language 'ranges)))
-                  (when reader
-                    (dolist (range (funcall reader beg end))
-                      (bragi--draw (car range) (cdr range))))))
-              (dolist (range (bragi--comment-ranges beg end))
-                (bragi--draw (car range) (cdr range) t)))
+          (progn
+            (when (memq language bragi-languages)
+              (let ((reader (bragi--reader language 'ranges)))
+                (when reader
+                  (dolist (range (funcall reader beg end))
+                    (bragi--draw (car range) (cdr range))))))
+            (dolist (range (bragi--comment-ranges beg end))
+              (bragi--draw (car range) (cdr range) t)))
           (error
-           (unless bragi--reported
-             (setq bragi--reported t)
-             (message "bragi: %s" (error-message-string error)))))
+            (unless bragi--reported
+              (setq bragi--reported t)
+              (message "bragi: %s" (error-message-string error)))))
         ;; A comment edited back to `/*', or a string edited out of the body
         ;; of a definition, is no docstring any more: what this pass did not
         ;; draw is what no longer belongs to the buffer.
@@ -430,7 +432,7 @@ A failure is reported once per buffer and the text is left as source."
 
 ;; ====== Following point ======
 (defvar-local bragi--open nil
-  "The (BEG . END) markers of the docstring whose source is showing, or nil.")
+              "The (BEG . END) markers of the docstring whose source is showing, or nil.")
 
 (defun bragi--overlay-at-point ()
   "Return the rendered docstring overlay at point, or nil."
@@ -444,7 +446,7 @@ A failure is reported once per buffer and the text is left as source."
            (<= (point) (cdr bragi--open))
            bragi--open)
       (when-let* ((overlay (bragi--overlay-at-point)))
-        (cons (overlay-start overlay) (overlay-end overlay)))))
+                 (cons (overlay-start overlay) (overlay-end overlay)))))
 
 (defun bragi--follow ()
   "Show the source of the docstring point is in, and draw the one it left."
@@ -454,7 +456,7 @@ A failure is reported once per buffer and the text is left as source."
                  (= (cdr range) (cdr bragi--open)))
       (when bragi--open
         (bragi--draw (car bragi--open)
-                              (cdr bragi--open)))
+                     (cdr bragi--open)))
       (when range
         (bragi--clear (car range) (cdr range)))
       (setq bragi--open
@@ -493,10 +495,10 @@ above.  What point is on shows its source, so editing never sees the
 rendering."
   :lighter nil
   (if bragi-mode
-      (progn
-        (jit-lock-register #'bragi--fontify)
-        (add-hook 'post-command-hook #'bragi--follow nil t)
-        (font-lock-flush))
+    (progn
+      (jit-lock-register #'bragi--fontify)
+      (add-hook 'post-command-hook #'bragi--follow nil t)
+      (font-lock-flush))
     (jit-lock-unregister #'bragi--fontify)
     (remove-hook 'post-command-hook #'bragi--follow t)
     (bragi--clear (point-min) (point-max))
@@ -507,12 +509,12 @@ rendering."
   (bragi-mode 1))
 
 (dolist (hook '(java-mode-hook java-ts-mode-hook kotlin-mode-hook
-                kotlin-ts-mode-hook scheme-mode-hook scheme-ts-mode-hook
-                rust-mode-hook rust-ts-mode-hook js-mode-hook js-ts-mode-hook
-                js2-mode-hook rjsx-mode-hook typescript-mode-hook
-                typescript-ts-mode-hook tsx-ts-mode-hook
-                python-mode-hook python-ts-mode-hook emacs-lisp-mode-hook
-                lisp-interaction-mode-hook emacs-lisp-ts-mode-hook))
+                               kotlin-ts-mode-hook scheme-mode-hook scheme-ts-mode-hook
+                               rust-mode-hook rust-ts-mode-hook js-mode-hook js-ts-mode-hook
+                               js2-mode-hook rjsx-mode-hook typescript-mode-hook
+                               typescript-ts-mode-hook tsx-ts-mode-hook
+                               python-mode-hook python-ts-mode-hook emacs-lisp-mode-hook
+                               lisp-interaction-mode-hook emacs-lisp-ts-mode-hook))
   (add-hook hook #'bragi--enable))
 
 (provide 'bragi)

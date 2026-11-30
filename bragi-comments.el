@@ -42,11 +42,11 @@ is another slash (but not a fourth, which is a plain comment) or a bang,
 and `/*' when what follows is a star or a bang."
   (let ((next (char-after (+ start (length marker)))))
     (pcase marker
-      ("//" (if (eq next ?/)
-                (not (eq (char-after (+ start 3)) ?/))
-              (eq next ?!)))
-      ("/*" (memq next '(?* ?!)))
-      (_ nil))))
+           ("//" (if (eql next ?/)
+                   (not (eql (char-after (+ start 3)) ?/))
+                   (eql next ?!)))
+           ("/*" (memq next '(?* ?!)))
+           (_ nil))))
 
 (defun bragi--comment-line (line language)
   "Return (MARKS . BODY) for LINE, a line of a comment of LANGUAGE.
@@ -59,33 +59,33 @@ read on every fontification pass."
   (let* ((start (if (string-match "[^ \t]" line) (match-beginning 0) (length line)))
          (size (length line)))
     (cond
-     ((memq language '(scheme elisp))
-      (let ((index start))
-        (while (and (< index size) (eq (aref line index) ?\;))
-          (cl-incf index))
-        (let ((marks (- index start)))
-          (if (zerop marks)
-              (cons 0 line)
-            (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
-              (cl-incf index))
-            (cons marks (substring line index))))))
-     ;; A JVM or Rust comment loses its `//' and the one space after it.
-     ((and (<= (+ start 2) size)
-           (string= (substring line start (+ start 2)) "//"))
-      (let ((index (+ start 2)))
-        (when (and (< index size) (eq (aref line index) ?\s))
-          (cl-incf index))
-        (cons 0 (substring line index))))
-     ;; A Python comment may write its mark twice or more, and the run of
-     ;; `#' is the mark of the comment rather than a heading.
-     ((and (< start size) (eq (aref line start) ?#))
-      (let ((index start))
-        (while (and (< index size) (eq (aref line index) ?#))
-          (cl-incf index))
-        (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
-          (cl-incf index))
-        (cons 0 (substring line index))))
-     (t (cons 0 line)))))
+      ((memq language '(scheme elisp))
+       (let ((index start))
+         (while (and (< index size) (eql (aref line index) ?\;))
+           (cl-incf index))
+         (let ((marks (- index start)))
+           (if (zerop marks)
+             (cons 0 line)
+             (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
+               (cl-incf index))
+             (cons marks (substring line index))))))
+      ;; A JVM or Rust comment loses its `//' and the one space after it.
+      ((and (<= (+ start 2) size)
+            (string= (substring line start (+ start 2)) "//"))
+       (let ((index (+ start 2)))
+         (when (and (< index size) (eql (aref line index) ?\s))
+           (cl-incf index))
+         (cons 0 (substring line index))))
+      ;; A Python comment may write its mark twice or more, and the run of
+      ;; `#' is the mark of the comment rather than a heading.
+      ((and (< start size) (eql (aref line start) ?#))
+       (let ((index start))
+         (while (and (< index size) (eql (aref line index) ?#))
+           (cl-incf index))
+         (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
+           (cl-incf index))
+         (cons 0 (substring line index))))
+      (t (cons 0 line)))))
 
 (defun bragi--heading-line-p (line)
   "Return non-nil when LINE is a Markdown heading."
@@ -98,31 +98,31 @@ read on every fontification pass."
          (line (plist-get syntax :line))
          (raw (buffer-substring-no-properties beg end)))
     (if (string-prefix-p line raw)
-        (let* ((parts (mapcar (lambda (one) (bragi--comment-line one language))
-                              (split-string raw "\n")))
-               (levels (mapcar #'car parts))
-               ;; A Guix file writes its whole header with `;;;', and a
-               ;; section heading with it too.  The heading is the first line
-               ;; of a run only when the run goes on with prose: `;;;' alone
-               ;; is the title of a block, and `;;;' on every line is a header.
-               (levels (and (memq language '(scheme elisp)) levels))
-               (headings (and levels
-                              (>= (car levels) 3)
-                              (or (= 1 (length levels))
-                                  (cl-some (lambda (n) (< n 3)) (cdr levels)))))
-               (out '())
-               (index 0))
-          (dolist (part parts)
-            (let* ((text (cdr part))
-                   (heading (and headings (= index 0))))
-              (when heading
-                (setq text (concat (make-string (max 3 (min 4 (car levels))) ?#)
-                                   " " text))
-                ;; A heading needs a blank line before it when prose precedes.
-                (when out (push "" out)))
-              (push text out))
-            (cl-incf index))
-          (string-join (nreverse out) "\n"))
+      (let* ((parts (mapcar (lambda (one) (bragi--comment-line one language))
+                            (split-string raw "\n")))
+             (marks (mapcar #'car parts))
+             ;; A Guix file writes its whole header with `;;;', and a
+             ;; section heading with it too.  The heading is the first line
+             ;; of a run only when the run goes on with prose: `;;;' alone
+             ;; is the title of a block, and `;;;' on every line is a header.
+             (levels (and (memq language '(scheme elisp)) marks))
+             (headings (and levels
+                            (>= (car levels) 3)
+                            (or (= 1 (length levels))
+                                (cl-some (lambda (n) (< n 3)) (cdr levels)))))
+             (out '())
+             (index 0))
+        (dolist (part parts)
+          (let* ((text (cdr part))
+                 (heading (and headings (= index 0))))
+            (when heading
+              (setq text (concat (make-string (max 3 (min 4 (car levels))) ?#)
+                                 " " text))
+              ;; A heading needs a blank line before it when prose precedes.
+              (when out (push "" out)))
+            (push text out))
+          (cl-incf index))
+        (string-join (nreverse out) "\n"))
       (let* ((open (plist-get syntax :open))
              (close (plist-get syntax :close))
              (body (string-remove-suffix close (string-remove-prefix open raw))))
@@ -131,7 +131,7 @@ read on every fontification pass."
           (mapcar (lambda (one)
                     (if (and (not (memq language '(scheme elisp)))
                              (string-match "\\`[ \t]*\\*[ \t]?" one))
-                        (substring one (match-end 0))
+                      (substring one (match-end 0))
                       one))
                   (split-string body "\n"))
           "\n"))))))
@@ -148,7 +148,7 @@ Texinfo's `@' and JSDoc's `@param' are ordinary characters."
 `;;;###autoload' tells the byte-compiler to copy the form that follows, and
 `;;;###if' and its neighbours guard one; they are directives, not prose."
   (string-prefix-p ";;;###" (buffer-substring-no-properties
-                            start (min (point-max) (+ start 7)))))
+                             start (min (point-max) (+ start 7)))))
 
 (defun bragi--comment-directive-p (start language)
   "Return non-nil when the comment at START, in LANGUAGE, is not prose.
@@ -158,10 +158,10 @@ An Emacs Lisp `;;;###autoload' cookie is a directive; in Python, the
 the `# -*- coding: utf-8 -*-' beside it how to read it, and neither is
 documentation."
   (if (eq language 'python)
-      (let ((head (buffer-substring-no-properties
-                   start (min (point-max) (+ start 4)))))
-        (or (string-prefix-p "#!" head)
-            (string-prefix-p "# -*" head)))
+    (let ((head (buffer-substring-no-properties
+                 start (min (point-max) (+ start 4)))))
+      (or (string-prefix-p "#!" head)
+          (string-prefix-p "# -*" head)))
     (bragi--comment-cookie-p start)))
 
 (defun bragi--comment-ranges (beg end)
@@ -181,7 +181,7 @@ documentation comment, are not runs here."
         (let* ((line (plist-get syntax :line))
                (pattern (concat "^[ \t]*\\(" (regexp-quote line)
                                 (if (plist-get syntax :open)
-                                    (concat "\\|" (regexp-quote (plist-get syntax :open)))
+                                  (concat "\\|" (regexp-quote (plist-get syntax :open)))
                                   "")
                                 "\\)"))
                (ranges '())
@@ -217,21 +217,21 @@ documentation comment, are not runs here."
                          (bragi--ends-line-p finish)
                          (not (bragi--documentation-comment-p start marker)))
                 (cond
-                 ((equal marker line)
-                  (if (and run-start
-                           (= (save-excursion (goto-char run-end)
-                                              (forward-line 1)
-                                              (skip-chars-forward " \t")
-                                              (point))
-                              start))
-                      (setq run-end finish)
+                  ((equal marker line)
+                   (if (and run-start
+                            (= (save-excursion (goto-char run-end)
+                                 (forward-line 1)
+                                 (skip-chars-forward " \t")
+                                 (point))
+                               start))
+                     (setq run-end finish)
+                     (when run-start (push (cons run-start run-end) ranges))
+                     (setq run-start start
+                           run-end finish)))
+                  (t
                     (when run-start (push (cons run-start run-end) ranges))
-                    (setq run-start start
-                          run-end finish)))
-                 (t
-                  (when run-start (push (cons run-start run-end) ranges))
-                  (setq run-start nil)
-                  (push (cons start finish) ranges)))
+                    (setq run-start nil)
+                    (push (cons start finish) ranges)))
                 (goto-char finish))))
           (when run-start (push (cons run-start run-end) ranges))
           (nreverse ranges))))))

@@ -75,7 +75,7 @@ are the sections `bragi--javadoc-section-order' puts first.")
         (capitalize (symbol-name keyword)))))
 
 (defun bragi--javadoc-pre (text)
-  "Turn the `<pre>' blocks of TEXT into fenced code blocks, as an IDE shows them.
+  "Turn the `<pre>' blocks of TEXT into the fenced code an IDE shows.
 
 The tags are read in lower case: Javadoc writes them that way, and a
 case-insensitive `<B>' would be a type parameter and not a bold tag."
@@ -118,7 +118,7 @@ shown."
                   (save-match-data
                     (let ((body (bragi--one-line (match-string 1 match))))
                       (if (string-match "\\`\\(\\S-+\\)[ \t]+\\(.+\\)\\'" body)
-                          (format "`%s`" (match-string 2 body))
+                        (format "`%s`" (match-string 2 body))
                         (format "`%s`" body)))))
                 line))
     ;; The documentation tool fills this one in from the parent comment.
@@ -140,7 +140,7 @@ shown."
          ;; is an error, not a character to look at.
          (if (and after (not (string-empty-p after))
                   (memq (aref after 0) '(?\( ?: ?\[)))
-             (match-string 0 match)
+           (match-string 0 match)
            (concat (format "`%s`" (match-string 1 match)) (or after "")))))
      line)))
 
@@ -158,21 +158,21 @@ wrapped over two lines is still one tag, which reading line by line
 could not see."
   (let ((in-code nil) (prose '()) (out '()))
     (cl-labels
-        ((flush ()
-           (when prose
-             (push (bragi--javadoc-inline
-                    (bragi--html-tags
-                     (string-join (nreverse prose) "\n")))
-                   out)
-             (setq prose nil))))
+      ((flush ()
+              (when prose
+                (push (bragi--javadoc-inline
+                       (bragi--html-tags
+                        (string-join (nreverse prose) "\n")))
+                      out)
+                (setq prose nil))))
       (dolist (line (split-string text "\n"))
         (cond
-         ((string-match-p "\\`[ \\t]*```" line)
-          (flush)
-          (setq in-code (not in-code))
-          (push line out))
-         (in-code (push line out))
-         (t (push line prose))))
+          ((string-match-p "\\`[ \\t]*```" line)
+           (flush)
+           (setq in-code (not in-code))
+           (push line out))
+          (in-code (push line out))
+          (t (push line prose))))
       (flush))
     (string-join (nreverse out) "\n")))
 
@@ -187,30 +187,30 @@ NAME is the parameter or the exception the tag is about, and nil for a
 tag that has none.  `@exception' is read as `@throws' and `@returns' as
 `@return', which is how the two spellings of the same tag meet."
   (when-let* ((tag (bragi--javadoc-tag line)))
-    (let ((keyword (car tag))
-          (rest (cdr tag))
-          (name nil))
-      (when (memq keyword '(param property receiver))
-        (when (string-match "\\`\\(<[^>]+>\\|[^ \t]+\\)[ \t]*\\(.*\\)\\'" rest)
-          (setq name (match-string 1 rest)
-                rest (match-string 2 rest))))
-      (when (memq keyword '(throws exception))
-        (setq keyword 'throws)
-        (when (string-match "\\`\\([^ \t]+\\)[ \t]*\\(.*\\)\\'" rest)
-          (setq name (match-string 1 rest)
-                rest (match-string 2 rest))))
-      (when (eq keyword 'returns)
-        (setq keyword 'return))
-      (list keyword name (string-trim rest)))))
+             (let ((keyword (car tag))
+                   (rest (cdr tag))
+                   (name nil))
+               (when (memq keyword '(param property receiver))
+                 (when (string-match "\\`\\(<[^>]+>\\|[^ \t]+\\)[ \t]*\\(.*\\)\\'" rest)
+                   (setq name (match-string 1 rest)
+                         rest (match-string 2 rest))))
+               (when (memq keyword '(throws exception))
+                 (setq keyword 'throws)
+                 (when (string-match "\\`\\([^ \t]+\\)[ \t]*\\(.*\\)\\'" rest)
+                   (setq name (match-string 1 rest)
+                         rest (match-string 2 rest))))
+               (when (eq keyword 'returns)
+                 (setq keyword 'return))
+               (list keyword name (string-trim rest)))))
 
 (defun bragi--javadoc-item (entry)
   "Return ENTRY, a (KEYWORD NAME DESCRIPTION), as the line a section shows."
   (let ((name (nth 1 entry))
         (description (string-trim (or (nth 2 entry) ""))))
     (cond
-     ((null name) description)
-     ((string-empty-p description) (format "- `%s`" name))
-     (t (format "- `%s` — %s" name description)))))
+      ((null name) description)
+      ((string-empty-p description) (format "- `%s`" name))
+      (t (format "- `%s` — %s" name description)))))
 
 (defun bragi--javadoc-sections (text)
   "Turn the block tags of TEXT into the sections an IDE shows.
@@ -222,31 +222,31 @@ standing in the prose, and each section is headed once however many of
 its tags the docstring spreads over a blank line."
   (let ((in-code nil) (current nil) (entries '()) (body '()))
     (cl-labels
-        ((flush ()
-           (when current
-             (push current entries)
-             (setq current nil))))
+      ((flush ()
+              (when current
+                (push current entries)
+                (setq current nil))))
       (dolist (line (split-string text "\n"))
         (cond
-         ((bragi--fence-p line)
-          (flush)
-          (setq in-code (not in-code))
-          (push line body))
-         (in-code (push line body))
-         (t
-          (let ((entry (bragi--javadoc-tag-entry line)))
-            (cond
-             (entry
-              (flush)
-              (setq current entry))
-             ((and current (not (bragi--blank-p line)))
-              ;; A description that wrapped onto the next line belongs to
-              ;; the tag above it, not to the prose.
-              (setcar (cddr current)
-                      (string-trim (concat (nth 2 current) " " (string-trim line)))))
-             (t
-              (flush)
-              (push line body)))))))
+          ((bragi--fence-p line)
+           (flush)
+           (setq in-code (not in-code))
+           (push line body))
+          (in-code (push line body))
+          (t
+            (let ((entry (bragi--javadoc-tag-entry line)))
+              (cond
+                (entry
+                  (flush)
+                  (setq current entry))
+                ((and current (not (bragi--blank-p line)))
+                 ;; A description that wrapped onto the next line belongs to
+                 ;; the tag above it, not to the prose.
+                 (setcar (cddr current)
+                         (string-trim (concat (nth 2 current) " " (string-trim line)))))
+                (t
+                  (flush)
+                  (push line body)))))))
       (flush))
     (let* ((entries (nreverse entries))
            (paragraph (bragi--trim (string-join (nreverse body) "\n")))
@@ -265,10 +265,10 @@ its tags the docstring spreads over a blank line."
                              (unless (memq keyword
                                            (mapcar #'car bragi--javadoc-section-order))
                                (when-let* ((title (bragi--javadoc-title keyword)))
-                                 (cons title
-                                       (cl-remove-if-not
-                                        (lambda (entry) (eq (car entry) keyword))
-                                        entries)))))
+                                          (cons title
+                                                (cl-remove-if-not
+                                                 (lambda (entry) (eq (car entry) keyword))
+                                                 entries)))))
                            (delete-dups (mapcar #'car entries)))))))
       (string-join
        (delq nil
@@ -300,13 +300,13 @@ its tags the docstring spreads over a blank line."
   "Return the documentation of the JVM comment BEG..END, without its gutter."
   (let* ((raw (bragi--trim (buffer-substring-no-properties beg end)))
          (body (if (string= raw "/**/")
-                   ""
+                 ""
                  (string-remove-suffix "*/" (string-remove-prefix "/**" raw)))))
     (bragi--trim
      (string-join
       (mapcar (lambda (line)
                 (if (string-match "\\`[ \t]*\\*[ \t]?" line)
-                    (substring line (match-end 0))
+                  (substring line (match-end 0))
                   line))
               (split-string body "\n"))
       "\n"))))
@@ -321,18 +321,18 @@ Kotlin: a KDoc may hold a commented-out block and still be one comment.
 In Java the first `*/' closes it, so this costs one search."
   (save-excursion
     (goto-char open)
-    (if (not nested)
-        (search-forward "*/" nil t)
+    (if nested
       (let ((depth 0) end)
         ;; The opening `/*' is the first match, and the one that makes the
         ;; count 1: a `*/' at depth 0 is the end.
         (while (and (not end) (re-search-forward "/\\*\\|\\*/" nil t))
           (setq depth (if (string= (match-string 0) "/*")
-                          (1+ depth)
+                        (1+ depth)
                         (1- depth)))
           (when (<= depth 0)
             (setq end (point))))
-        end))))
+        end)
+      (search-forward "*/" nil t))))
 
 (defun bragi--jvm-ranges (beg end)
   "Return the JVM doc comments overlapping BEG..END as (BEG . END) pairs."

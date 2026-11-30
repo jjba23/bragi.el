@@ -12,6 +12,12 @@
 # The matrix compiles without failing on a warning, because a warning only an
 # old byte compiler emits is not a compatibility failure; the lint job compiles
 # with warnings as errors, on the newest Emacs, where a warning is a defect.
+#
+# The `sift' job is the half of `maak lint' that is not Emacs: the formatter and
+# the linter the package is laid out with, run from the same `sift.yaml'.  It
+# is a job of its own because it needs neither a checkout of Emacs nor the
+# archive contents package-lint fetches, and it annotates the lines it finds on
+# the change rather than printing them into a log nobody opens.
 
 name: CI
 
@@ -82,3 +88,18 @@ jobs:
             bragi.el
       - name: checkdoc and package-lint
         run: emacs -Q --batch -L . -L test -l scripts/lint.el
+
+  sift:
+    name: sift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jjba23/sift@v1.40.5
+        with:
+          # `ci' is the two questions `maak sift' asks: is the tree formatted
+          # the way `sift.yaml' says, and is it clean.  The findings come back
+          # as annotations on the lines of the change; the action uploads
+          # nothing, so this job needs no permission beyond reading the tree.
+          paths: .
+          mode: ci
+          severity: warning

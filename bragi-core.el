@@ -114,6 +114,15 @@ Bold, because the prose around it is already italic.")
   "Face of a link in a rendered docstring.")
 
 ;; ====== HTML entities ======
+
+(defconst bragi--code-point-limit 1114112
+  "One past the highest code point a string can hold.
+
+`#x110000', written in decimal because the formatter this package is laid
+out with puts a space after the `#' of a radix literal -- `# x110000' is
+not a number -- and a literal it would respell is a literal the source
+cannot keep.")
+
 (defconst bragi--entities
   '(("&nbsp;" . " ") ("&lt;" . "<") ("&gt;" . ">") ("&quot;" . "\"")
     ("&apos;" . "'") ("&hellip;" . "…") ("&ndash;" . "–")
@@ -127,15 +136,15 @@ Bold, because the prose around it is already italic.")
 `&lt;' and then into a `<', which is not what the documentation said.")
 
 (defun bragi--unescape-entities (text)
-  "Return TEXT with the HTML entities documentation uses turned into characters."
+  "Return TEXT with the HTML entities it holds turned into characters."
   (let ((text (bragi--replace
                "&#x\\([0-9a-fA-F]+\\);\\|&#\\([0-9]+\\);"
                (lambda (match)
                  (let ((hex (match-string 1 match)))
                    (let ((code (string-to-number (or hex (match-string 2 match))
                                                  (if hex 16 10))))
-                     (if (and (> code 0) (< code #x110000))
-                         (char-to-string code)
+                     (if (and (> code 0) (< code bragi--code-point-limit))
+                       (char-to-string code)
                        match))))
                text)))
     (dolist (entity bragi--entities)
@@ -268,7 +277,7 @@ cheap."
                 (memq (aref text (1- end)) '(?\s ?\t ?\n ?\r)))
       (cl-decf end))
     (if (and (zerop start) (= end size))
-        text
+      text
       (substring text start end))))
 
 (defun bragi--replace (regexp rep text)
@@ -292,8 +301,8 @@ A match that is empty takes one character with it, so that the loop ends."
           (string-match regexp matched)
           (push (funcall rep matched) out))
         (if (= beg end)
-            (progn (push (substring text beg (min limit (1+ beg))) out)
-                   (setq start (min limit (1+ beg))))
+          (progn (push (substring text beg (min limit (1+ beg))) out)
+            (setq start (min limit (1+ beg))))
           (setq start end))))
     (push (substring text start) out)
     (apply #'concat (nreverse out))))
@@ -323,15 +332,15 @@ is left as it was written, because its blank lines are the code."
   (let ((in-code nil) (blank nil) (out '()))
     (dolist (line (split-string text "\n"))
       (cond
-       ((bragi--fence-p line)
-        (setq in-code (not in-code)
-              blank nil)
-        (push line out))
-       (in-code (push line out))
-       ((bragi--blank-p line)
-        (unless blank (push "" out))
-        (setq blank t))
-       (t (setq blank nil)
+        ((bragi--fence-p line)
+         (setq in-code (not in-code)
+               blank nil)
+         (push line out))
+        (in-code (push line out))
+        ((bragi--blank-p line)
+         (unless blank (push "" out))
+         (setq blank t))
+        (t (setq blank nil)
           (push line out))))
     (bragi--trim (string-join (nreverse out) "\n"))))
 
@@ -339,33 +348,33 @@ is left as it was written, because its blank lines are the code."
   "Break LINE, a long signature, after its top-level parameter commas."
   (if (or (<= (length line) bragi-signature-width)
           (not (string-match-p "(" line)))
-      line
+    line
     (let ((depth 0) (out '()) (start 0) (i 0) (n (length line)) (opened nil))
       (while (< i n)
         (let ((c (aref line i)))
           (cond
-           ((memq c '(?\( ?\[ ?\{))
-            (when (and (= depth 0) (not opened) (eq c ?\())
-              (setq opened t)
-              (push (substring line start (1+ i)) out)
-              (setq start (1+ i)))
-            (cl-incf depth))
-           ((and (eq c ?<) (> depth 0)) (cl-incf depth))
-           ((and (eq c ?>) (> depth 1) (not (eq (and (> i 0) (aref line (1- i))) ?-)))
-            (cl-decf depth))
-           ((memq c '(?\) ?\] ?\}))
-            (cl-decf depth)
-            (when (and (= depth 0) (eq opened t) (eq c ?\)))
-              (push (substring line start i) out)
-              (setq start i opened 'done)))
-           ((and (eq c ?,) (= depth 1) (eq opened t))
-            (push (substring line start (1+ i)) out)
-            (setq start (1+ i)))))
+            ((memq c '(?\( ?\[ ?\{))
+             (when (and (= depth 0) (not opened) (eql c ?\())
+               (setq opened t)
+               (push (substring line start (1+ i)) out)
+               (setq start (1+ i)))
+             (cl-incf depth))
+            ((and (eql c ?<) (> depth 0)) (cl-incf depth))
+            ((and (eql c ?>) (> depth 1) (not (eql (and (> i 0) (aref line (1- i))) ?-)))
+             (cl-decf depth))
+            ((memq c '(?\) ?\] ?\}))
+             (cl-decf depth)
+             (when (and (= depth 0) (eq opened t) (eql c ?\)))
+               (push (substring line start i) out)
+               (setq start i opened 'done)))
+            ((and (eql c ?,) (= depth 1) (eq opened t))
+             (push (substring line start (1+ i)) out)
+             (setq start (1+ i)))))
         (cl-incf i))
       (push (substring line start) out)
       (let ((parts (nreverse out)))
         (if (< (length parts) 3)
-            line
+          line
           (concat (car parts) "\n"
                   (mapconcat (lambda (p) (concat "    " (string-trim p)))
                              (butlast (cdr parts)) "\n")
@@ -384,7 +393,7 @@ is left as it was written, because its blank lines are the code."
 (defun bragi--indent (string indent)
   "Prefix each line of STRING but the first with INDENT spaces."
   (if (zerop indent)
-      string
+    string
     (string-replace "\n" (concat "\n" (make-string indent ?\s)) string)))
 
 ;; ====== Extracting the documentation from the source ======
@@ -437,17 +446,17 @@ shortest indentation of the string."
                         (mapcar (lambda (line)
                                   (unless (bragi--blank-p line)
                                     (if (string-match "\\`[ \t]*" line)
-                                        (match-end 0)
+                                      (match-end 0)
                                       0)))
                                 rest)))
          (common (if indents (apply #'min indents) 0)))
     (if (zerop common)
-        text
+      text
       (string-join
        (cons (car lines)
              (mapcar (lambda (line)
                        (if (>= (length line) common)
-                           (substring line common)
+                         (substring line common)
                          line))
                      rest))
        "\n"))))

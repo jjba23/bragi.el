@@ -155,9 +155,26 @@ maak            # the whole gate: clean, byte-compile, test, lint
 maak test       # the 96 ERT tests
 maak test -- python   # only the tests of the Python reader
 maak compile    # byte-compile the ten files, in the order they load
-maak lint       # checkdoc and package-lint, as an archive runs them
-maak release 1.3.0    # gate, commit, tag, push and publish
+maak lint       # checkdoc, package-lint and sift, as an archive runs them
+maak sift       # is the tree formatted, and is it clean
+maak format-all # rewrite every file with sift
+maak release X.Y.Z  # gate, commit, tag, push and publish
 #+end_src
+
+The layout is [[https://github.com/jjba23/sift][sift]]'s, and ~sift.yaml~ is the file it reads: the tree is
+laid out as one tree rather than as a house style every reader keeps, and a
+finding at warning fails the gate while an informational suggestion does not.
+Three decisions in that file are the project's: the soft line limit is 96
+columns, because what a docstring reader cannot break is a file header, a
+regular expression and a URL rather than code; the clauses of ~maak.scm~ are
+written with square brackets, as Guile's own sources write them; and the rules
+that would misread Emacs Lisp -- a dynamic binding of a special variable, ~eq~
+on a character, the comment levels Emacs's own sources keep -- are named with
+the reason they are left out, so nothing is silenced anonymously.
+
+~maak lint~ runs sift when it is on ~PATH~ and says so when it is not, so a
+machine without it still passes the gate; ~maak sift~ is the same check on its
+own, and ~maak format-all~ is the repair.
 
 ~maak --list~ prints the tasks with their documentation, and
 ~maak explain release~ the calls the release writes.  The GitHub workflow spells

@@ -1,4 +1,4 @@
-;;; bragi-python-doc.el --- The markup of a Python docstring, read as documentation -*- lexical-binding: t -*-
+;;; bragi-python-doc.el --- The markup of a Python docstring -*- lexical-binding: t -*-
 
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
@@ -157,7 +157,7 @@ a parameter, an exception -- and the third what the field says.")
          (common (if indents (apply #'min indents) 0)))
     (mapcar (lambda (line)
               (if (>= (length line) common)
-                  (substring line common)
+                (substring line common)
                 line))
             lines)))
 
@@ -196,7 +196,7 @@ at INDENT or above, with a rule under it or a colon after it."
                      (and (<= (bragi--python-indent line) indent)
                           (bragi--python-numpy-title line)
                           (bragi--python-rule-p (car (cdr rest))))))
-            (setq done t)
+          (setq done t)
           (push line block)
           (setq rest (cdr rest)))))
     (while (and block (bragi--blank-p (car block)))
@@ -266,8 +266,7 @@ how a field list wrapped by hand is written."
         (entries '()))
     (while lines
       (let ((line (car lines)))
-        (if (not (bragi--python-field-line line))
-            (pop lines)
+        (if (bragi--python-field-line line)
           (let* ((field (bragi--python-field-line line))
                  (taken (progn
                           (pop lines)
@@ -279,9 +278,10 @@ how a field list wrapped by hand is written."
                              (string-trim
                               (concat (plist-get field :description)
                                       (if (string-empty-p (string-trim rest))
-                                          ""
+                                        ""
                                         (concat "\n" rest)))))
-                  entries)))))
+                  entries))
+          (pop lines))))
     (nreverse entries)))
 
 (defun bragi--python-field-types (entries)
@@ -297,7 +297,7 @@ int'."
              (field (assoc keyword bragi--python-fields)))
         (when (eq (nth 2 field) 'type)
           (puthash (if (memq keyword '(rtype ytype))
-                       (list (nth 1 field) nil)
+                     (list (nth 1 field) nil)
                      (list (nth 1 field) (plist-get entry :name)))
                    (plist-get entry :description)
                    types))))
@@ -315,19 +315,21 @@ A name that already carries the markup of code -- a type the docstring
 writes as `:class:`str`' -- is shown as that markup reads, and is not
 wrapped in a second pair of backticks."
   (let* ((description (string-trim (or description "")))
-         (type (and type (bragi--python-inline (string-trim type))))
-         (type (and type (not (string-empty-p type)) type))
+         (inline-type (and type (bragi--python-inline (string-trim type))))
+         (type (and inline-type
+                    (not (string-empty-p inline-type))
+                    inline-type))
          (name (and name (bragi--python-inline (string-trim name))))
          (label (unless (null name)
                   (if (string-match-p "`" name) name (format "`%s`" name)))))
     (cond
-     ((and (null name) (string-empty-p description)) nil)
-     ((null name) description)
-     ((string-empty-p description)
-      (concat "- " label (if type (format " (*%s*)" type) "")))
-     (t (concat "- " label
-                (if type (format " (*%s*)" type) "")
-                " — " description)))))
+      ((and (null name) (string-empty-p description)) nil)
+      ((null name) description)
+      ((string-empty-p description)
+       (concat "- " label (if type (format " (*%s*)" type) "")))
+      (t (concat "- " label
+                 (if type (format " (*%s*)" type) "")
+                 " — " description)))))
 
 (defun bragi--python-field-part (entry types)
   "Return (TITLE KIND MARKDOWN) for ENTRY, a reST field, or nil when hidden.
@@ -345,18 +347,18 @@ section as it is written."
                        (split-string (or (plist-get entry :description) "")
                                      "\n"))))
     (cond
-     ((memq kind '(hidden type)) nil)
-     ((eq kind 'prose) (list title 'prose description))
-     ((eq kind 'value)
-      (list title 'item (bragi--python-item (gethash (list title nil) types)
-                                           nil description)))
-     ((eq kind 'item)
-      (list title 'item (bragi--python-item name
-                                           (gethash (list title name) types)
-                                           description)))
-     ;; A field this does not know still gets a section, so that no
-     ;; `:tag:' is left standing in the prose.
-     (t (list title 'prose description)))))
+      ((memq kind '(hidden type)) nil)
+      ((eq kind 'prose) (list title 'prose description))
+      ((eq kind 'value)
+       (list title 'item (bragi--python-item (gethash (list title nil) types)
+                                             nil description)))
+      ((eq kind 'item)
+       (list title 'item (bragi--python-item name
+                                             (gethash (list title name) types)
+                                             description)))
+      ;; A field this does not know still gets a section, so that no
+      ;; `:tag:' is left standing in the prose.
+      (t (list title 'prose description)))))
 
 (defun bragi--python-join (lines)
   "Return LINES, the text written under a name, as one description.
@@ -371,23 +373,23 @@ code is left with the lines it is written in."
         (out '()))
     (dolist (line (bragi--python-inline-lines (bragi--python-unindent lines)))
       (cond
-       (in-code
-        (push line code)
-        (when (bragi--fence-p line)
-          (setq in-code nil)
-          (push (string-join (nreverse code) "\n") out)
-          (setq code nil)))
-       ((bragi--fence-p line)
-        (when words
-          (push (string-join (nreverse words) " ") out)
-          (setq words nil))
-        (setq in-code t)
-        (push line code))
-       ((bragi--blank-p line)
-        (when words
-          (push (string-join (nreverse words) " ") out)
-          (setq words nil)))
-       (t (push (bragi--trim line) words))))
+        (in-code
+          (push line code)
+          (when (bragi--fence-p line)
+            (setq in-code nil)
+            (push (string-join (nreverse code) "\n") out)
+            (setq code nil)))
+        ((bragi--fence-p line)
+         (when words
+           (push (string-join (nreverse words) " ") out)
+           (setq words nil))
+         (setq in-code t)
+         (push line code))
+        ((bragi--blank-p line)
+         (when words
+           (push (string-join (nreverse words) " ") out)
+           (setq words nil)))
+        (t (push (bragi--trim line) words))))
     (when words (push (string-join (nreverse words) " ") out))
     (when code (push (string-join (nreverse code) "\n") out))
     (bragi--trim (string-join (nreverse out) "\n\n"))))
@@ -402,16 +404,16 @@ it, indented further, are what that name says."
         (in-code nil))
     (dolist (line (bragi--python-unindent lines))
       (cond
-       ((bragi--fence-p line)
-        (setq in-code (not in-code))
-        (push line current))
-       (in-code (push line current))
-       ((bragi--blank-p line)
-        (when current (push line current)))
-       ((zerop (bragi--python-indent line))
-        (when current (push (nreverse current) chunks))
-        (setq current (list line)))
-       (t (push line current))))
+        ((bragi--fence-p line)
+         (setq in-code (not in-code))
+         (push line current))
+        (in-code (push line current))
+        ((bragi--blank-p line)
+         (when current (push line current)))
+        ((zerop (bragi--python-indent line))
+         (when current (push (nreverse current) chunks))
+         (setq current (list line)))
+        (t (push line current))))
     (when current (push (nreverse current) chunks))
     (nreverse chunks)))
 
@@ -427,30 +429,30 @@ and the text indented under it."
         (type nil)
         (text ""))
     (cond
-     ((eq style 'google)
-      (if (not (string-match "\\`\\(.*?\\)[ \t]*:[ \t]*\\(.*\\)\\'"
-                            (string-trim-left head)))
-          ;; A section that says what it holds in a sentence rather than in
-          ;; a `name: text' line is the prose it is written as.
-          (bragi--python-join chunk)
-        (let ((label (match-string 1 head)))
-          (setq text (match-string 2 head))
-          (if (string-match "\\`\\(.*?\\)[ \t]*(\\(.*\\))[ \t]*\\'" label)
-              (setq name (string-trim (match-string 1 label))
-                    type (string-trim (match-string 2 label)))
-            (setq name (string-trim label)))
-          (bragi--python-item name type
-                              (bragi--python-join
-                               (if (string-empty-p (string-trim text))
-                                   rest
-                                 (cons text rest)))))))
-     (t
-      (let ((line (string-trim head)))
-        (if (string-match "\\`\\([^:]+\\)[ \t]*:[ \t]*\\(.*\\)\\'" line)
+      ((eq style 'google)
+       (if (string-match "\\`\\(.*?\\)[ \t]*:[ \t]*\\(.*\\)\\'"
+                         (string-trim-left head))
+         (let ((label (match-string 1 head)))
+           (setq text (match-string 2 head))
+           (if (string-match "\\`\\(.*?\\)[ \t]*(\\(.*\\))[ \t]*\\'" label)
+             (setq name (string-trim (match-string 1 label))
+                   type (string-trim (match-string 2 label)))
+             (setq name (string-trim label)))
+           (bragi--python-item name type
+                               (bragi--python-join
+                                (if (string-empty-p (string-trim text))
+                                  rest
+                                  (cons text rest)))))
+         ;; A section that says what it holds in a sentence rather than in
+         ;; a `name: text' line is the prose it is written as.
+         (bragi--python-join chunk)))
+      (t
+        (let ((line (string-trim head)))
+          (if (string-match "\\`\\([^:]+\\)[ \t]*:[ \t]*\\(.*\\)\\'" line)
             (setq name (string-trim (match-string 1 line))
                   type (string-trim (match-string 2 line)))
-          (setq name line))
-        (bragi--python-item name type (bragi--python-join rest)))))))
+            (setq name line))
+          (bragi--python-item name type (bragi--python-join rest)))))))
 
 (defun bragi--python-section-body (title style lines)
   "Return the body of the TITLE section, written in STYLE, as Markdown.
@@ -460,10 +462,10 @@ written.  A section whose names are what it holds is read as the bullets an
 IDE shows; any other section is the text it is written as."
   (if (and (not (eq style 'prose))
            (member title bragi--python-item-sections))
-      (string-join (delq nil (mapcar (lambda (chunk)
-                                       (bragi--python-item-chunk chunk style))
-                                     (bragi--python-item-chunks lines)))
-                   "\n")
+    (string-join (delq nil (mapcar (lambda (chunk)
+                                     (bragi--python-item-chunk chunk style))
+                                   (bragi--python-item-chunks lines)))
+                 "\n")
     (bragi--trim
      (string-join (bragi--python-inline-lines (bragi--python-unindent lines))
                   "\n"))))
@@ -477,7 +479,7 @@ is the text of the section as it is written."
   (list title
         (if (and (not (eq style 'prose))
                  (member title bragi--python-item-sections))
-            'item
+          'item
           'prose)
         (bragi--python-section-body title style lines)))
 
@@ -503,19 +505,19 @@ name, and a name written with ` <where it points}' as the name alone."
          (kind (or (cdr (assoc name bragi--python-roles)) 'code))
          (text (bragi--python-role-text (substring target 1 -1))))
     (pcase kind
-      ('label text)
-      ('plain text)
-      ('emphasis (format "*%s*" text))
-      ('strong (format "**%s**" text))
-      ('pep (if (string-match "\\`[0-9]+\\'" text)
-                (format "[PEP %s](https://peps.python.org/pep-%04d/)"
-                        text (string-to-number text))
-              (format "PEP %s" text)))
-      ('rfc (if (string-match "\\`[0-9]+\\'" text)
-                (format "[RFC %s](https://www.rfc-editor.org/rfc/rfc%d.html)"
-                        text (string-to-number text))
-              (format "RFC %s" text)))
-      (_ (format "`%s`" text)))))
+           ('label text)
+           ('plain text)
+           ('emphasis (format "*%s*" text))
+           ('strong (format "**%s**" text))
+           ('pep (if (string-match "\\`[0-9]+\\'" text)
+                   (format "[PEP %s](https://peps.python.org/pep-%04d/)"
+                           text (string-to-number text))
+                   (format "PEP %s" text)))
+           ('rfc (if (string-match "\\`[0-9]+\\'" text)
+                   (format "[RFC %s](https://www.rfc-editor.org/rfc/rfc%d.html)"
+                           text (string-to-number text))
+                   (format "RFC %s" text)))
+           (_ (format "`%s`" text)))))
 
 (defun bragi--python-inline (line)
   "Return LINE with the reST inline markup of it turned into Markdown.
@@ -526,8 +528,7 @@ text and the target it is written with.  The `*emphasis*' and
 `**strong**' of reST are the Markdown ones already.  A line with no
 backquote in it holds none of them, and is returned as it is: most of the
 prose of a docstring is that line."
-  (if (not (string-search "`" line))
-      line
+  (if (string-search "`" line)
     (let ((case-fold-search nil))
       (setq line (bragi--replace
                   ":\\([a-zA-Z][a-zA-Z0-9_.:+-]*\\):\\(`[^`\n]*`\\)"
@@ -541,11 +542,12 @@ prose of a docstring is that line."
        (lambda (match)
          (let ((text (string-trim (match-string 1 match))))
            (if (string-match "\\`\\(.+?\\)[ \t]*<\\(.+\\)>\\'" text)
-               (format "[%s](%s)"
-                       (string-trim (match-string 1 text))
-                       (string-trim (match-string 2 text)))
+             (format "[%s](%s)"
+                     (string-trim (match-string 1 text))
+                     (string-trim (match-string 2 text)))
              (format "`%s`" text))))
-       line))))
+       line))
+    line))
 
 (defun bragi--python-inline-lines (lines)
   "Return LINES with the inline markup of the prose in them read as Markdown.
@@ -555,11 +557,11 @@ A fenced block in LINES is code, and is left as it is written."
         (out '()))
     (dolist (line lines)
       (cond
-       ((bragi--fence-p line)
-        (setq in-code (not in-code))
-        (push line out))
-       (in-code (push line out))
-       (t (push (bragi--python-inline line) out))))
+        ((bragi--fence-p line)
+         (setq in-code (not in-code))
+         (push line out))
+        (in-code (push line out))
+        (t (push (bragi--python-inline line) out))))
     (nreverse out)))
 
 (defun bragi--python-code-info (argument)
@@ -570,9 +572,9 @@ directive with no language, or with one that is not a language -- `default',
 `guess' -- leaves the fence without one."
   (let ((language (string-trim (or (car (split-string argument)) ""))))
     (cond
-     ((member language '("py" "python3")) "python")
-     ((member language '("" "default" "guess" "none")) "")
-     (t language))))
+      ((member language '("py" "python3")) "python")
+      ((member language '("" "default" "guess" "none")) "")
+      (t language))))
 
 (defun bragi--python-quote (column title text lines)
   "Return the lines of a Markdown quotation, written at COLUMN.
@@ -584,12 +586,12 @@ quotation inside a section stays inside it."
   (let ((indent (make-string column ?\s)))
     (cons (concat indent "> **" title "**"
                   (if (string-empty-p (string-trim text))
-                      ""
+                    ""
                     (concat " — " text)))
           (mapcar (lambda (line)
                     (concat indent
                             (if (bragi--blank-p line)
-                                ">"
+                              ">"
                               (concat "> " (bragi--trim line)))))
                   lines))))
 
@@ -602,9 +604,9 @@ own, and `.. versionchanged::' and `.. deprecated::' the two beside it."
   (concat (make-string column ?\s)
           (let ((version (string-trim version)))
             (pcase name
-              ("versionadded" (format "**Added in version %s.**" version))
-              ("versionchanged" (format "**Changed in version %s.**" version))
-              (_ (format "**Deprecated since version %s.**" version))))))
+                   ("versionadded" (format "**Added in version %s.**" version))
+                   ("versionchanged" (format "**Changed in version %s.**" version))
+                   (_ (format "**Deprecated since version %s.**" version))))))
 
 (defun bragi--python-literals (text)
   "Return TEXT with its reST literal blocks and directives read as Markdown.
@@ -621,85 +623,85 @@ own."
     (while lines
       (let ((line (pop lines)))
         (cond
-         ;; The block of code a `::' or a `.. code-block::' opened ends
-         ;; where the indentation goes back.
-         ((and indent
-               (not (bragi--blank-p line))
-               (<= (bragi--python-indent line) indent))
-          (if (bragi--fence-p (car out))
-              ;; The block the fence opened holds no code at all: the fence
-              ;; says less than nothing, and goes with it.
-              (pop out)
-            (while (and out (bragi--blank-p (car out)))
-              (pop out))
-            ;; The fence is written where the paragraph it follows is, so
-            ;; that a block inside a section stays inside it.
-            (push (concat (make-string indent ?\s) "```") out))
-          (setq indent nil)
-          (push line lines))
-         (indent
-          ;; A blank line right under the fence is not code either.
-          (unless (and (bragi--blank-p line)
-                       (bragi--fence-p (car out)))
-            (push line out)))
-         (in-code
-          (push line out)
-          (when (bragi--fence-p line)
-            (setq in-code nil)))
-         ((bragi--fence-p line)
-          (setq in-code t)
-          (push line out))
-         ((string-match "\\`\\.\\. \\([a-zA-Z-]+\\)::[ \t]*\\(.*\\)\\'"
-                        (string-trim-left line))
-          (let* ((name (downcase (match-string 1 line)))
-                 (argument (string-trim (match-string 2 line)))
-                 (kind (cdr (assoc-string name bragi--python-directives)))
+          ;; The block of code a `::' or a `.. code-block::' opened ends
+          ;; where the indentation goes back.
+          ((and indent
+                (not (bragi--blank-p line))
+                (<= (bragi--python-indent line) indent))
+           (if (bragi--fence-p (car out))
+             ;; The block the fence opened holds no code at all: the fence
+             ;; says less than nothing, and goes with it.
+             (pop out)
+             (while (and out (bragi--blank-p (car out)))
+               (pop out))
+             ;; The fence is written where the paragraph it follows is, so
+             ;; that a block inside a section stays inside it.
+             (push (concat (make-string indent ?\s) "```") out))
+           (setq indent nil)
+           (push line lines))
+          (indent
+            ;; A blank line right under the fence is not code either.
+            (unless (and (bragi--blank-p line)
+                         (bragi--fence-p (car out)))
+              (push line out)))
+          (in-code
+            (push line out)
+            (when (bragi--fence-p line)
+              (setq in-code nil)))
+          ((bragi--fence-p line)
+           (setq in-code t)
+           (push line out))
+          ((string-match "\\`\\.\\. \\([a-zA-Z-]+\\)::[ \t]*\\(.*\\)\\'"
+                         (string-trim-left line))
+           (let* ((name (downcase (match-string 1 line)))
+                  (argument (string-trim (match-string 2 line)))
+                  (kind (cdr (assoc-string name bragi--python-directives)))
+                  (column (bragi--python-indent line)))
+             (pcase kind
+                    ('code
+                     (push (concat (make-string column ?\s) "```"
+                                   (bragi--python-code-info argument))
+                           out)
+                     (setq indent column))
+                    ('ignore nil)
+                    ((or 'admonition 'version)
+                     (let ((taken (bragi--python-take-block lines column)))
+                       (setq lines (cdr taken))
+                       (if (eq kind 'admonition)
+                         (dolist (one (bragi--python-quote
+                                       column
+                                       (if (string= name "admonition")
+                                         (or (car (split-string argument)) "Note")
+                                         (capitalize name))
+                                       (if (string= name "admonition") "" argument)
+                                       (car taken)))
+                           (push one out))
+                         (push (bragi--python-version-line column name argument) out)
+                         (push "" out)
+                         (dolist (one (bragi--python-unindent (car taken)))
+                           (push one out)))))
+                    (_
+                      (let ((taken (bragi--python-take-block lines column)))
+                        (setq lines (cdr taken))
+                        (push (concat (make-string column ?\s)
+                                      "**" (capitalize name) ":**"
+                                      (if (string-empty-p argument)
+                                        ""
+                                        (concat " " argument)))
+                              out)
+                        (dolist (one (car taken)) (push one out)))))))
+          ;; `::' at the end of a paragraph introduces the code under it.
+          ((string-match "\\`\\(.*?\\)::[ \t]*\\'" (string-trim-left line))
+           (let ((phrase (string-trim-right (match-string 1 line)))
                  (column (bragi--python-indent line)))
-            (pcase kind
-              ('code
-               (push (concat (make-string column ?\s) "```"
-                             (bragi--python-code-info argument))
-                     out)
-               (setq indent column))
-              ('ignore nil)
-              ((or 'admonition 'version)
-               (let ((taken (bragi--python-take-block lines column)))
-                 (setq lines (cdr taken))
-                 (if (eq kind 'admonition)
-                     (dolist (one (bragi--python-quote
-                                   column
-                                   (if (string= name "admonition")
-                                       (or (car (split-string argument)) "Note")
-                                     (capitalize name))
-                                   (if (string= name "admonition") "" argument)
-                                   (car taken)))
-                       (push one out))
-                   (push (bragi--python-version-line column name argument) out)
-                   (push "" out)
-                   (dolist (one (bragi--python-unindent (car taken)))
-                     (push one out)))))
-              (_
-               (let ((taken (bragi--python-take-block lines column)))
-                 (setq lines (cdr taken))
-                 (push (concat (make-string column ?\s)
-                               "**" (capitalize name) ":**"
-                               (if (string-empty-p argument)
-                                   ""
-                                 (concat " " argument)))
-                       out)
-                 (dolist (one (car taken)) (push one out)))))))
-         ;; `::' at the end of a paragraph introduces the code under it.
-         ((string-match "\\`\\(.*?\\)::[ \t]*\\'" (string-trim-left line))
-          (let ((phrase (string-trim-right (match-string 1 line)))
-                (column (bragi--python-indent line)))
-            (unless (string-empty-p phrase)
-              (push (concat (make-string column ?\s) phrase ":") out))
-            (push (concat (make-string column ?\s) "```") out)
-            (setq indent column)))
-         (t (push line out)))))
+             (unless (string-empty-p phrase)
+               (push (concat (make-string column ?\s) phrase ":") out))
+             (push (concat (make-string column ?\s) "```") out)
+             (setq indent column)))
+          (t (push line out)))))
     (when indent
       (if (bragi--fence-p (car out))
-          (pop out)
+        (pop out)
         (while (and out (bragi--blank-p (car out)))
           (pop out))
         (push (concat (make-string indent ?\s) "```") out)))
@@ -717,20 +719,20 @@ read as the code it is."
         (out '()))
     (dolist (line (split-string text "\n"))
       (cond
-       (doctest
-        (if (bragi--blank-p line)
+        (doctest
+          (if (bragi--blank-p line)
             (progn (push (concat doctest "```") out)
-                   (setq doctest nil)
-                   (push line out))
-          (push line out)))
-       ((bragi--fence-p line)
-        (setq in-code (not in-code))
-        (push line out))
-       ((and (not in-code) (string-match "\\`\\([ \t]*\\)>>>" line))
-        (setq doctest (match-string 1 line))
-        (push (concat doctest "```pycon") out)
-        (push line out))
-       (t (push line out))))
+              (setq doctest nil)
+              (push line out))
+            (push line out)))
+        ((bragi--fence-p line)
+         (setq in-code (not in-code))
+         (push line out))
+        ((and (not in-code) (string-match "\\`\\([ \t]*\\)>>>" line))
+         (setq doctest (match-string 1 line))
+         (push (concat doctest "```pycon") out)
+         (push line out))
+        (t (push line out))))
     (when doctest (push (concat doctest "```") out))
     (string-join (nreverse out) "\n")))
 
@@ -749,60 +751,60 @@ A section is headed once however many times the docstring writes it."
          (prose '())
          (in-code nil))
     (cl-labels
-        ((flush ()
-           (let ((chunk (bragi--trim
-                         (string-join (bragi--python-inline-lines
-                                       (nreverse prose))
-                                      "\n"))))
-             (setq prose nil)
-             (unless (string-empty-p chunk) (push chunk body)))))
+      ((flush ()
+              (let ((chunk (bragi--trim
+                            (string-join (bragi--python-inline-lines
+                                          (nreverse prose))
+                                         "\n"))))
+                (setq prose nil)
+                (unless (string-empty-p chunk) (push chunk body)))))
       (while lines
         (let ((line (pop lines)))
           (cond
-           ((bragi--fence-p line)
-            (setq in-code (not in-code))
-            (push line prose))
-           (in-code (push line prose))
-           ;; A NumPy-style section: a title with a rule under it.
-           ((and (bragi--python-numpy-title line)
-                 (bragi--python-rule-p (car lines)))
-            (flush)
-            (let ((title (bragi--python-numpy-title line))
-                  (column (bragi--python-indent line)))
-              (pop lines)
-              (let ((taken (bragi--python-take-section lines column)))
-                (setq lines (cdr taken))
-                (push (bragi--python-section-part title 'numpy (car taken))
-                      parts))))
-           ;; A Google-style section: a title and the colon after it.
-           ((bragi--python-google-title line)
-            (flush)
-            (let* ((title (bragi--python-google-title line))
-                   (column (bragi--python-indent line))
-                   (taken (bragi--python-take-block lines column)))
-              (setq lines (cdr taken))
-              (push (bragi--python-section-part title 'google (car taken))
-                    parts)))
-           ;; A reST field list: `:param x:' and its neighbours.
-           ((bragi--python-field-line line)
-            (flush)
-            (let* ((entry (bragi--python-field-line line))
-                   (column (bragi--python-indent line))
-                   (taken (bragi--python-take-block lines column))
-                   (rest (string-join
-                          (bragi--python-unindent (car taken)) "\n"))
-                   (part (bragi--python-field-part
-                          (plist-put entry :description
-                                     (string-trim
-                                      (concat (plist-get entry :description)
-                                              (if (string-empty-p
-                                                   (string-trim rest))
-                                                  ""
-                                                (concat "\n" rest)))))
-                          types)))
-              (setq lines (cdr taken))
-              (when part (push part parts))))
-           (t (push line prose)))))
+            ((bragi--fence-p line)
+             (setq in-code (not in-code))
+             (push line prose))
+            (in-code (push line prose))
+            ;; A NumPy-style section: a title with a rule under it.
+            ((and (bragi--python-numpy-title line)
+                  (bragi--python-rule-p (car lines)))
+             (flush)
+             (let ((title (bragi--python-numpy-title line))
+                   (column (bragi--python-indent line)))
+               (pop lines)
+               (let ((taken (bragi--python-take-section lines column)))
+                 (setq lines (cdr taken))
+                 (push (bragi--python-section-part title 'numpy (car taken))
+                       parts))))
+            ;; A Google-style section: a title and the colon after it.
+            ((bragi--python-google-title line)
+             (flush)
+             (let* ((title (bragi--python-google-title line))
+                    (column (bragi--python-indent line))
+                    (taken (bragi--python-take-block lines column)))
+               (setq lines (cdr taken))
+               (push (bragi--python-section-part title 'google (car taken))
+                     parts)))
+            ;; A reST field list: `:param x:' and its neighbours.
+            ((bragi--python-field-line line)
+             (flush)
+             (let* ((entry (bragi--python-field-line line))
+                    (column (bragi--python-indent line))
+                    (taken (bragi--python-take-block lines column))
+                    (rest (string-join
+                           (bragi--python-unindent (car taken)) "\n"))
+                    (part (bragi--python-field-part
+                           (plist-put entry :description
+                                      (string-trim
+                                       (concat (plist-get entry :description)
+                                               (if (string-empty-p
+                                                    (string-trim rest))
+                                                 ""
+                                                 (concat "\n" rest)))))
+                           types)))
+               (setq lines (cdr taken))
+               (when part (push part parts))))
+            (t (push line prose)))))
       (flush))
     (setq parts (nreverse parts))
     (bragi--python-group-sections parts (nreverse body))))
@@ -844,7 +846,7 @@ thousand passes over it."
                                           (if (cl-every (lambda (part)
                                                           (eq (nth 1 part) 'item))
                                                         chunks)
-                                              "\n"
+                                            "\n"
                                             "\n\n"))))))
                            order)))
        "\n\n"))))

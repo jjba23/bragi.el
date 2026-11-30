@@ -1,4 +1,4 @@
-;;; bragi-python.el --- Python docstrings: where they are, and what they say -*- lexical-binding: t -*-
+;;; bragi-python.el --- Python docstrings: where and what they say -*- lexical-binding: t -*-
 
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
@@ -38,15 +38,26 @@
     ("\n" . ""))
   "The one-letter escapes Python reads in a string, and what each stands for.")
 
+(defconst bragi--python-surrogates '(55296 . 57343)
+  "The first and the last UTF-16 surrogate, `#xD800' and `#xDFFF'.
+
+Written as decimals because the formatter this package is laid out with
+puts a space after the `#' of a radix literal.")
+
 (defun bragi--python-character (code fallback)
-  "Return the character CODE names, or FALLBACK when it names none."
-  (if (and (> code 0) (< code #x110000)
-           (not (and (>= code #xD800) (<= code #xDFFF))))
-      (char-to-string code)
+  "Return the character CODE names, or FALLBACK when it names none.
+
+A surrogate is not a character a string can hold, so it is no character
+this names."
+  (if (and (> code 0)
+           (< code bragi--code-point-limit)
+           (not (and (>= code (car bragi--python-surrogates))
+                     (<= code (cdr bragi--python-surrogates)))))
+    (char-to-string code)
     fallback))
 
 (defun bragi--python-unescape (text)
-  "Return TEXT with the escapes Python reads in a string turned into characters.
+  "Return TEXT with the escapes Python reads in a string as characters.
 
 `\\n', `\\t' and their neighbours are the characters they name, `\\xE9',
 `\\u20ac' and `\\U0001F426' the characters their code points name, and
@@ -73,10 +84,10 @@ written, which is kinder than the character it guessed."
             (newline (match-string 5 text))
             (other (match-string 6 text)))
         (push (cond
-               (hex (bragi--python-character (string-to-number hex 16) whole))
-               (octal (bragi--python-character (string-to-number octal 8) whole))
-               (newline "")
-               (t (or (cdr (assoc other bragi--python-escapes)) whole)))
+                (hex (bragi--python-character (string-to-number hex 16) whole))
+                (octal (bragi--python-character (string-to-number octal 8) whole))
+                (newline "")
+                (t (or (cdr (assoc other bragi--python-escapes)) whole)))
               out))
       (setq position (match-end 0)))
     (push (substring text position) out)
@@ -88,7 +99,7 @@ written, which is kinder than the character it guessed."
        t))
 
 (defun bragi--python-text (beg end)
-  "Return the documentation of the Python string BEG..END, without its quotes.
+  "Return what the Python string BEG..END documents, without its quotes.
 
 The prefix of the string and its quotes are the syntax of it, not the
 documentation; the escapes of a string that is not raw are the characters
@@ -98,12 +109,13 @@ Python reads them as, and the indentation the lines of the docstring share
          (quote (and (string-match bragi--python-quote-re raw)
                      (match-string 1 raw)))
          (body (if quote (substring raw (match-end 0)) raw)))
-    (if (not quote)
-        (bragi--dedent body)
-      (setq body (string-remove-suffix quote body))
-      (unless (bragi--python-raw-p raw)
-        (setq body (bragi--python-unescape body)))
-      (bragi--trim (bragi--dedent body)))))
+    (if quote
+      (progn
+        (setq body (string-remove-suffix quote body))
+        (unless (bragi--python-raw-p raw)
+          (setq body (bragi--python-unescape body)))
+        (bragi--trim (bragi--dedent body)))
+      (bragi--dedent body))))
 
 ;; ====== Where a docstring is in a Python file ======
 
@@ -132,17 +144,18 @@ slow."
       (while (and (not end) (< (point) limit))
         (skip-chars-forward skip limit)
         (cond
-         ((>= (point) limit))
-         ((eq (char-after) ?\\) (forward-char (min 2 (- limit (point)))))
-         ((not (eq (char-after) quote))
-          ;; A single-quoted string ends at the newline it cannot cross.
-          (setq end (point)))
-         (triple
-          (if (and (eq (char-after (+ (point) 1)) quote)
-                   (eq (char-after (+ (point) 2)) quote))
+          ;; Point is at the limit: there is nothing left to read.
+          ((>= (point) limit) nil)
+          ((eql (char-after) ?\\) (forward-char (min 2 (- limit (point)))))
+          ((not (eq (char-after) quote))
+           ;; A single-quoted string ends at the newline it cannot cross.
+           (setq end (point)))
+          (triple
+            (if (and (eq (char-after (+ (point) 1)) quote)
+                     (eq (char-after (+ (point) 2)) quote))
               (setq end (+ (point) 3))
-            (forward-char 1)))
-         (t (setq end (1+ (point))))))
+              (forward-char 1)))
+          (t (setq end (1+ (point))))))
       (or end limit))))
 
 (defun bragi--python-docstring-start (position)
@@ -161,8 +174,8 @@ replaces."
   (let ((depth 0))
     (dolist (char (string-to-list line) depth)
       (cond
-       ((memq char '(?\( ?\[ ?\{)) (cl-incf depth))
-       ((memq char '(?\) ?\] ?\})) (cl-decf depth))))))
+        ((memq char '(?\( ?\[ ?\{)) (cl-incf depth))
+        ((memq char '(?\) ?\] ?\})) (cl-decf depth))))))
 
 (defconst bragi--python-header-lines 100
   "How many wrapped lines a `def' or a `class' header may be gathered over.
@@ -180,7 +193,7 @@ docstring.")
   (save-excursion
     (end-of-line)
     (skip-chars-backward " \t")
-    (eq (char-before) ?:)))
+    (eql (char-before) ?:)))
 
 (defun bragi--python-block-above (position)
   "Return what the code above POSITION opens, or nil when it opens nothing.
@@ -210,27 +223,28 @@ whose first non-blank character is `#' are not code."
           (setq saw t
                 gathered (1+ gathered))
           (cond
-           (nearest
-            (setq nearest nil)
-            (if (not (bragi--python-line-ends-in-colon-p))
+            (nearest
+              (setq nearest nil)
+              (if (bragi--python-line-ends-in-colon-p)
+                (progn
+                  (push (bragi--python-line-text) lines)
+                  (setq depth (bragi--python-bracket-depth (car lines)))
+                  (when (zerop depth) (setq done t)))
                 ;; Code, but a statement that opens no block.
-                (setq done t)
+                (setq done t)))
+            (t
               (push (bragi--python-line-text) lines)
-              (setq depth (bragi--python-bracket-depth (car lines)))
-              (when (zerop depth) (setq done t))))
-           (t
-            (push (bragi--python-line-text) lines)
-            (setq depth (+ depth (bragi--python-bracket-depth (car lines))))
-            (when (zerop depth) (setq done t)))))
+              (setq depth (+ depth (bragi--python-bracket-depth (car lines))))
+              (when (zerop depth) (setq done t)))))
         (when (> gathered bragi--python-header-lines)
           (setq done t)))
       (cond
-       ((not saw) 'module)
-       ((and lines
-             (<= gathered bragi--python-header-lines)
-             (bragi--python-definition-header-p (string-join lines "\n")))
-        'header)
-       (t nil)))))
+        ((not saw) 'module)
+        ((and lines
+              (<= gathered bragi--python-header-lines)
+              (bragi--python-definition-header-p (string-join lines "\n")))
+         'header)
+        (t nil)))))
 
 (defun bragi--python-definition-header-p (text)
   "Return non-nil when TEXT is the header of a `def' or of a `class'."
@@ -257,13 +271,13 @@ a file are."
       ;; copying it for every quote it passes.
       (skip-chars-backward " \t" line-beginning)
       (cond
-       ;; The string begins its line: what the code above it opens decides.
-       ((= (point) line-beginning)
-        (memq (bragi--python-block-above start) '(module header)))
-       ;; `def f(): "Doc."' -- the header is on the string's own line.
-       ((eq (char-before) ?:)
-        (bragi--python-definition-header-p
-         (buffer-substring-no-properties line-beginning (point))))))))
+        ;; The string begins its line: what the code above it opens decides.
+        ((= (point) line-beginning)
+         (memq (bragi--python-block-above start) '(module header)))
+        ;; `def f(): "Doc."' -- the header is on the string's own line.
+        ((eql (char-before) ?:)
+         (bragi--python-definition-header-p
+          (buffer-substring-no-properties line-beginning (point))))))))
 
 (defun bragi--python-scan-start (beg)
   "Return where to begin scanning for the docstrings around BEG.
@@ -275,12 +289,12 @@ that begins in a comment is read from the comment's mark."
     (goto-char beg)
     (let ((state (syntax-ppss beg)))
       (cond
-       ((nth 3 state)
-        (goto-char (nth 8 state))
-        (skip-chars-backward "[\"']")
-        (bragi--python-docstring-start (point)))
-       ((nth 4 state) (goto-char (nth 8 state)) (point))
-       (t (line-beginning-position))))))
+        ((nth 3 state)
+         (goto-char (nth 8 state))
+         (skip-chars-backward "[\"']")
+         (bragi--python-docstring-start (point)))
+        ((nth 4 state) (goto-char (nth 8 state)) (point))
+        (t (line-beginning-position))))))
 
 (defun bragi--python-ranges (beg end)
   "Return the Python docstrings overlapping BEG..END as (BEG . END) pairs.
@@ -294,16 +308,16 @@ is not read as the beginning of a docstring."
       (while (< (point) end)
         (let ((char (char-after)))
           (cond
-           ((eq char ?#) (forward-line 1))
-           ((memq char '(?\" ?\'))
-            (let* ((start (bragi--python-docstring-start (point)))
-                   (stop (bragi--python-string-end (point))))
-              (when (bragi--python-docstring-p start)
-                (push (cons start stop) ranges))
-              (goto-char (max (1+ (point)) stop))))
-           ;; The text between the strings is skipped in one go: only a
-           ;; quote can begin the docstring this is looking for.
-           (t (skip-chars-forward "^#\"'" end)))))
+            ((eql char ?#) (forward-line 1))
+            ((memq char '(?\" ?\'))
+             (let* ((start (bragi--python-docstring-start (point)))
+                    (stop (bragi--python-string-end (point))))
+               (when (bragi--python-docstring-p start)
+                 (push (cons start stop) ranges))
+               (goto-char (max (1+ (point)) stop))))
+            ;; The text between the strings is skipped in one go: only a
+            ;; quote can begin the docstring this is looking for.
+            (t (skip-chars-forward "^#\"'" end)))))
       (nreverse ranges))))
 
 (provide 'bragi-python)

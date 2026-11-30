@@ -39,7 +39,7 @@
 
 (defun bragi-test--markdown-ready-p ()
   "Return non-nil when the Markdown renderer a docstring needs is there."
-  (progn (require 'markdown-mode nil t) (fboundp 'gfm-view-mode)))
+  (require 'markdown-mode nil t) (fboundp 'gfm-view-mode))
 
 (defun bragi-test--rust-ready-p ()
   "Return non-nil when a Rust buffer can be opened here.
@@ -50,7 +50,7 @@ missing one -- a question is not an answer a batch run can give, and asking it
 failed six tests on a runner that had no grammar rather than skipping them."
   (and (fboundp 'rust-ts-mode)
        (progn (require 'treesit nil t)
-              (treesit-language-available-p 'rust))))
+         (treesit-language-available-p 'rust))))
 
 (defun bragi-test--typescript-ready-p ()
   "Return non-nil when a TypeScript buffer can be opened here.
@@ -60,7 +60,7 @@ installed everywhere; a machine without it skips these tests rather than
 answering the question an Emacs asks before it installs one."
   (and (fboundp 'typescript-ts-mode)
        (progn (require 'treesit nil t)
-              (treesit-language-available-p 'typescript))))
+         (treesit-language-available-p 'typescript))))
 
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
@@ -143,11 +143,11 @@ nobody reads the file they drift in."
     (scheme-mode)
     (insert "(define (f) \"Line one\\nLine two\\tTabbed\")\n")
     (let ((start (save-excursion (goto-char (point-min))
-                                 (search-forward "\"")
-                                 (1- (point))))
+                   (search-forward "\"")
+                   (1- (point))))
           (end (save-excursion (goto-char (point-max))
-                               (search-backward "\"")
-                               (1+ (point)))))
+                 (search-backward "\"")
+                 (1+ (point)))))
       (should (equal (bragi--scheme-text start end)
                      "Line one\nLine two\tTabbed")))))
 
@@ -686,7 +686,7 @@ nobody reads the file they drift in."
     (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
       (should (= 1 (length ranges)))
       (should (equal (bragi--comment-text (car (car ranges))
-                                                   (cdr (car ranges)))
+                                          (cdr (car ranges)))
                      "A plain comment.")))))
 
 (ert-deftest bragi/a-scheme-comment-is-prose-not-texinfo ()
@@ -1176,7 +1176,7 @@ reader walk back to the opening bracket for every string in it."
                    (save-excursion
                      (end-of-line)
                      (skip-chars-backward " \t")
-                     (eq (char-before) ?:)))))
+                     (eql (char-before) ?:)))))
         (should-not (bragi--python-ranges (point-min) (point-max)))
         ;; No line is copied at all: a line that does not end in a colon
         ;; opens nothing, so there is nothing to read above the literal.
@@ -1370,4 +1370,6 @@ reader walk back to the opening bracket for every string in it."
     (should (> docstrings 0))
     (should (> comments 0))))
 
-;;
+(provide 'bragi-test)
+
+;;; bragi-test.el ends here

@@ -28,10 +28,10 @@ A line that starts with `# ' is compiled but not shown, and a line that
 starts with `##' is shown with one hash, which is how an example that
 needs a `use' or a `main' is written."
   (cond
-   ((string-match "\\`[ \t]*# \\(.*\\)\\'" line) (match-string 1 line))
-   ((string-match "\\`[ \t]*##\\(.*\\)\\'" line)
-    (concat "#" (match-string 1 line)))
-   (t line)))
+    ((string-match "\\`[ \t]*# \\(.*\\)\\'" line) (match-string 1 line))
+    ((string-match "\\`[ \t]*##\\(.*\\)\\'" line)
+     (concat "#" (match-string 1 line)))
+    (t line)))
 
 (defun bragi--rust-links (line)
   "Return LINE with rustdoc's intra-doc links as the code they name.
@@ -51,7 +51,7 @@ alone."
                 "\\[`\\([^`]+\\)`\\]\\(([^)]*)\\)"
                 (lambda (match)
                   (if (string-match-p "\\`(https?://" (match-string 2 match))
-                      (match-string 0 match)
+                    (match-string 0 match)
                     (format "`%s`" (match-string 1 match))))
                 line))
     (bragi--replace
@@ -61,8 +61,8 @@ alone."
          ;; `after' is "" when the link ends the line, and `aref' on "" is
          ;; an error, not a character to look at.
          (if (and after (not (string-empty-p after))
-                  (eq (aref after 0) ?\())
-             (match-string 0 match)
+                  (eql (aref after 0) ?\())
+           (match-string 0 match)
            (concat (format "`%s`" (match-string 1 match)) (or after "")))))
      line)))
 
@@ -77,29 +77,29 @@ is rustdoc's bookkeeping and is not shown either."
   (let ((in-code nil) (rust nil) (out '()))
     (dolist (line (split-string (substring-no-properties text) "\n"))
       (cond
-       ((string-match "\\`[ \\t]*\\(```+\\)\\(.*\\)\\'" line)
-        (setq in-code (not in-code))
-        ;; The pieces of the match are read before `string-trim' moves the
-        ;; match data, which would make the next `match-string' nil.
-        (let ((fence (match-string 1 line))
-              (info (string-trim (match-string 2 line))))
-          (when in-code
-            (setq rust (or (string-empty-p info)
-                           (string= "rust" (car (split-string info ","))))))
-          (push (if in-code
-                    (concat fence (if (string-empty-p info)
-                                      ""
-                                    (car (split-string info ","))))
-                  line)
-                out)))
-       (in-code (push (if rust (bragi--rust-hidden-line line) line) out))
-       ;; A link definition is left as Markdown writes it: the reference in
-       ;; the prose may still point at it, and Markdown knows to hide it.
-       ((string-match "\\`[ \\t]*\\[.*\\]:[ \\t]*\\S-" line)
-        (push line out))
-       (t (push (bragi--rust-links
-                 (bragi--html-tags line))
-                out))))
+        ((string-match "\\`[ \\t]*\\(```+\\)\\(.*\\)\\'" line)
+         (setq in-code (not in-code))
+         ;; The pieces of the match are read before `string-trim' moves the
+         ;; match data, which would make the next `match-string' nil.
+         (let ((fence (match-string 1 line))
+               (info (string-trim (match-string 2 line))))
+           (when in-code
+             (setq rust (or (string-empty-p info)
+                            (string= "rust" (car (split-string info ","))))))
+           (push (if in-code
+                   (concat fence (if (string-empty-p info)
+                                   ""
+                                   (car (split-string info ","))))
+                   line)
+                 out)))
+        (in-code (push (if rust (bragi--rust-hidden-line line) line) out))
+        ;; A link definition is left as Markdown writes it: the reference in
+        ;; the prose may still point at it, and Markdown knows to hide it.
+        ((string-match "\\`[ \\t]*\\[.*\\]:[ \\t]*\\S-" line)
+         (push line out))
+        (t (push (bragi--rust-links
+                  (bragi--html-tags line))
+                 out))))
     (bragi--trim (string-join (nreverse out) "\n"))))
 
 (defun bragi--rust-text (beg end)
@@ -109,25 +109,25 @@ A line comment loses its `///' or `//!', a block one its `/**' or
 `/*!', its ` * ' gutter and its `*/'."
   (let ((raw (buffer-substring-no-properties beg end)))
     (if (string-match "\\`[ \t]*//" raw)
-        (bragi--trim
-         (string-join
-          (mapcar (lambda (line)
-                    (if (string-match "\\`[ \t]*//[/!]" line)
-                        (string-remove-prefix " "
-                                              (substring line (match-end 0)))
-                      line))
-                  (split-string raw "\n"))
-          "\n"))
-      (let* ((body (string-trim raw))
-             (body (if (string-match "\\`/\\(?:\\*\\*\\|\\*!\\)" body)
-                       (substring body (match-end 0))
-                     body))
-             (body (string-remove-suffix "*/" body)))
+      (bragi--trim
+       (string-join
+        (mapcar (lambda (line)
+                  (if (string-match "\\`[ \t]*//[/!]" line)
+                    (string-remove-prefix " "
+                                          (substring line (match-end 0)))
+                    line))
+                (split-string raw "\n"))
+        "\n"))
+      (let* ((trimmed (string-trim raw))
+             (without-open (if (string-match "\\`/\\(?:\\*\\*\\|\\*!\\)" trimmed)
+                             (substring trimmed (match-end 0))
+                             trimmed))
+             (body (string-remove-suffix "*/" without-open)))
         (bragi--trim
          (string-join
           (mapcar (lambda (line)
                     (if (string-match "\\`[ \t]*\\*[ \t]?" line)
-                        (substring line (match-end 0))
+                      (substring line (match-end 0))
                       line))
                   (split-string body "\n"))
           "\n"))))))
@@ -149,9 +149,9 @@ comment is."
               (marker (match-string 1)))
           ;; A fourth slash, on this line or before the three, makes it a
           ;; plain comment: Emacs' regexp engine has no lookahead to say so.
-          (when (and (not (eq (char-before start) ?/))
+          (when (and (not (eql (char-before start) ?/))
                      (if (string= marker "///")
-                         (not (eq (char-after (match-end 1)) ?/))
+                       (not (eql (char-after (match-end 1)) ?/))
                        t))
             (let ((stop (line-end-position)))
               ;; The lines that follow it, while they are the same kind of
@@ -166,7 +166,7 @@ comment is."
                                              (match-end 0) at)
                                             marker)
                                    (if (string= marker "///")
-                                       (not (eq (char-after at) ?/))
+                                     (not (eql (char-after at) ?/))
                                      t)))))
                 (forward-line 1)
                 (setq stop (line-end-position)))

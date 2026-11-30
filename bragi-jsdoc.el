@@ -78,9 +78,9 @@ the fenced blocks of the section this reads them into.")
 
 (defconst bragi--jsdoc-hidden-tags
   '(private public protected internal package static readonly abstract
-    virtual override ignore hideconstructor inheritdoc async generator
-    global instance inner nocollapse access class constructor function
-    func method constant const enum)
+            virtual override ignore hideconstructor inheritdoc async generator
+            global instance inner nocollapse access class constructor function
+            func method constant const enum)
   "The JSDoc tags that say what a symbol is, and nothing a reader reads.
 
 A `@private' or a `@static', a `@class' or a `@method', is the signature's
@@ -141,22 +141,22 @@ with the type and the whitespace around it taken off.  The braces are
 counted rather than matched up to the first `}', so that a type written as
 an object is read whole."
   (if (or (string-empty-p text)
-          (not (eq (aref text 0) ?{))
+          (not (eql (aref text 0) ?{))
           ;; `{@link Foo}' is an inline tag, not the type of the tag it
           ;; follows, and so is `{@code x}'.
-          (and (> (length text) 1) (eq (aref text 1) ?@)))
-      (cons nil text)
+          (and (> (length text) 1) (eql (aref text 1) ?@)))
+    (cons nil text)
     (let ((depth 0) (index 0) (size (length text)) (end nil))
       (while (and (not end) (< index size))
         (let ((char (aref text index)))
-          (cond ((eq char ?{) (cl-incf depth))
-                ((eq char ?})
+          (cond ((eql char ?{) (cl-incf depth))
+                ((eql char ?})
                  (cl-decf depth)
                  (when (zerop depth) (setq end index)))))
         (cl-incf index))
       (if end
-          (cons (bragi--trim (substring text 1 end))
-                (bragi--trim (substring text (1+ end))))
+        (cons (bragi--trim (substring text 1 end))
+              (bragi--trim (substring text (1+ end))))
         (cons nil text)))))
 
 (defun bragi--jsdoc-name (name)
@@ -166,9 +166,9 @@ An optional parameter is written `[name]', and one with a default
 `[name=value]'; the brackets are JSDoc's, and the default is part of what
 the parameter is."
   (if (and name (string-match "\\`\\[\\([^]=]+\\)\\(?:=\\(.*\\)\\)?\\]\\'" name))
-      (let ((bare (match-string 1 name))
-            (default (match-string 2 name)))
-        (if default (format "%s = %s" bare default) bare))
+    (let ((bare (match-string 1 name))
+          (default (match-string 2 name)))
+      (if default (format "%s = %s" bare default) bare))
     name))
 
 (defun bragi--jsdoc-entry (line)
@@ -179,18 +179,18 @@ NAME is nil for a tag that documents no single name.  A description may be
 written after a hyphen, as JSDoc writes it, and the hyphen is not part of
 it."
   (when-let* ((tag (bragi--jsdoc-tag line)))
-    (let* ((keyword (or (alist-get (car tag) bragi--jsdoc-aliases) (car tag)))
-           (braced (bragi--jsdoc-braced (cdr tag)))
-           (type (car braced))
-           (body (cdr braced))
-           (name nil))
-      (when (memq keyword bragi--jsdoc-name-tags)
-        (when (string-match "\\`\\(<[^>]+>\\|[^ \t]+\\)[ \t]*\\(.*\\)\\'" body)
-          (setq name (match-string 1 body)
-                body (match-string 2 body))))
-      (when (string-match "\\`-[ \t]+\\(.*\\)\\'" body)
-        (setq body (match-string 1 body)))
-      (list keyword type name (bragi--trim body)))))
+             (let* ((keyword (or (alist-get (car tag) bragi--jsdoc-aliases) (car tag)))
+                    (braced (bragi--jsdoc-braced (cdr tag)))
+                    (type (car braced))
+                    (body (cdr braced))
+                    (name nil))
+               (when (memq keyword bragi--jsdoc-name-tags)
+                 (when (string-match "\\`\\(<[^>]+>\\|[^ \t]+\\)[ \t]*\\(.*\\)\\'" body)
+                   (setq name (match-string 1 body)
+                         body (match-string 2 body))))
+               (when (string-match "\\`-[ \t]+\\(.*\\)\\'" body)
+                 (setq body (match-string 1 body)))
+               (list keyword type name (bragi--trim body)))))
 
 (defun bragi--jsdoc-example (code)
   "Return CODE, the body of an `@example', as the fenced block it is.
@@ -203,10 +203,10 @@ which is the line above the code rather than a line of it."
       (setq caption (bragi--one-line (match-string 1 code))
             code (bragi--trim (substring code (match-end 0)))))
     (cond
-     ((string-empty-p code) (or caption ""))
-     (t (concat (and caption (not (string-empty-p caption))
-                     (concat caption "\n\n"))
-                "```js\n" code "\n```")))))
+      ((string-empty-p code) (or caption ""))
+      (t (concat (and caption (not (string-empty-p caption))
+                      (concat caption "\n\n"))
+                 "```js\n" code "\n```")))))
 
 (defun bragi--jsdoc-inline (line)
   "Turn the inline JSDoc tags of LINE into Markdown.
@@ -232,11 +232,11 @@ does not know is the text it holds rather than the braces it wrote."
                     (let* ((body (bragi--one-line (match-string 1 match)))
                            (pipe (string-match "|" body)))
                       (cond
-                       (pipe (format "`%s`"
-                                     (bragi--trim (substring body (1+ pipe)))))
-                       ((string-match "\\`\\(\\S-+\\)[ \t]+\\(.+\\)\\'" body)
-                        (format "`%s`" (bragi--trim (match-string 2 body))))
-                       (t (format "`%s`" body))))))
+                        (pipe (format "`%s`"
+                                      (bragi--trim (substring body (1+ pipe)))))
+                        ((string-match "\\`\\(\\S-+\\)[ \t]+\\(.+\\)\\'" body)
+                         (format "`%s`" (bragi--trim (match-string 2 body))))
+                        (t (format "`%s`" body))))))
                 line))
     (setq line (bragi--replace
                 "{@tutorial[ \t\n]+\\([^}]*\\)}"
@@ -260,26 +260,26 @@ wrapped over two lines is still one tag, which reading line by line could
 not see."
   (let ((in-code nil) (prose '()) (out '()))
     (cl-labels
-        ((flush ()
-           (when prose
-             (push (bragi--jsdoc-inline
-                    (bragi--html-tags
-                     (string-join (nreverse prose) "\n")))
-                   out)
-             (setq prose nil))))
+      ((flush ()
+              (when prose
+                (push (bragi--jsdoc-inline
+                       (bragi--html-tags
+                        (string-join (nreverse prose) "\n")))
+                      out)
+                (setq prose nil))))
       (dolist (line (split-string text "\n"))
         (cond
-         ((bragi--fence-p line)
-          (flush)
-          (setq in-code (not in-code))
-          (push line out))
-         (in-code (push line out))
-         (t (push line prose))))
+          ((bragi--fence-p line)
+           (flush)
+           (setq in-code (not in-code))
+           (push line out))
+          (in-code (push line out))
+          (t (push line prose))))
       (flush))
     (string-join (nreverse out) "\n")))
 
 (defun bragi--jsdoc-item (entry)
-  "Return ENTRY, a (KEYWORD TYPE NAME DESCRIPTION), as the line a section shows.
+  "Return ENTRY, a (KEYWORD TYPE NAME DESCRIPTION), as a section's line.
 
 A parameter is shown with its type, as an IDE shows it in a signature; a
 return value or an exception has only its type, and a tag that documents
@@ -289,10 +289,10 @@ no name is the description it was given."
          (description (bragi--jsdoc-markup (bragi--trim (or (nth 3 entry) ""))))
          (after (if (string-empty-p description) "" (concat " — " description))))
     (cond
-     ((and name type) (format "- `%s` (*%s*)%s" name type after))
-     (name (format "- `%s`%s" name after))
-     (type (format "- `%s`%s" type after))
-     (t description))))
+      ((and name type) (format "- `%s` (*%s*)%s" name type after))
+      (name (format "- `%s`%s" name after))
+      (type (format "- `%s`%s" type after))
+      (t description))))
 
 (defun bragi--jsdoc-sections (text)
   "Turn the block tags of TEXT into the sections an IDE shows.
@@ -306,50 +306,50 @@ prose is code, not a tag."
   (let ((in-code nil) (current nil) (entries '()) (body '())
         (code nil) (examples '()))
     (cl-labels
-        ((flush ()
-           (when current
-             (push current entries)
-             (setq current nil)))
-         (close-example ()
-           (when code
-             (let ((example (bragi--jsdoc-example
-                             (string-join (nreverse code) "\n"))))
-               (unless (string-empty-p example)
-                 (push example examples)))
-             (setq code nil)))
-         (begin (entry)
-           (flush)
-           (setq current entry)))
+      ((flush ()
+              (when current
+                (push current entries)
+                (setq current nil)))
+       (close-example ()
+                      (when code
+                        (let ((example (bragi--jsdoc-example
+                                        (string-join (nreverse code) "\n"))))
+                          (unless (string-empty-p example)
+                            (push example examples)))
+                        (setq code nil)))
+       (begin (entry)
+              (flush)
+              (setq current entry)))
       (dolist (line (split-string text "\n"))
         (let ((tag (and (not in-code) (bragi--jsdoc-tag line))))
           (cond
-           ;; A known tag at the head of a line ends the example it is under.
-           ((and code tag (memq (car tag) bragi--jsdoc-known-tags))
-            (close-example)
-            (if (eq (car tag) 'example)
-                (setq code (list (cdr tag)))
-              (begin (bragi--jsdoc-entry line))))
-           (code (push line code))
-           ;; The fence is read before the code inside it: a line that
-           ;; closes the block is still a fence.
-           ((bragi--fence-p line)
-            (flush)
-            (setq in-code (not in-code))
-            (push line body))
-           (in-code (push line body))
-           ((and tag (eq (car tag) 'example))
-            (flush)
-            (setq code (list (cdr tag))))
-           (tag (begin (bragi--jsdoc-entry line)))
-           ((and current (not (bragi--blank-p line)))
-            ;; A description that wrapped onto the next line belongs to the
-            ;; tag above it, not to the prose.
-            (setcar (nthcdr 3 current)
-                    (bragi--trim (concat (nth 3 current) " "
-                                         (bragi--trim line)))))
-           (t
-            (flush)
-            (push line body)))))
+            ;; A known tag at the head of a line ends the example it is under.
+            ((and code tag (memq (car tag) bragi--jsdoc-known-tags))
+             (close-example)
+             (if (eq (car tag) 'example)
+               (setq code (list (cdr tag)))
+               (begin (bragi--jsdoc-entry line))))
+            (code (push line code))
+            ;; The fence is read before the code inside it: a line that
+            ;; closes the block is still a fence.
+            ((bragi--fence-p line)
+             (flush)
+             (setq in-code (not in-code))
+             (push line body))
+            (in-code (push line body))
+            ((and tag (eq (car tag) 'example))
+             (flush)
+             (setq code (list (cdr tag))))
+            (tag (begin (bragi--jsdoc-entry line)))
+            ((and current (not (bragi--blank-p line)))
+             ;; A description that wrapped onto the next line belongs to the
+             ;; tag above it, not to the prose.
+             (setcar (nthcdr 3 current)
+                     (bragi--trim (concat (nth 3 current) " "
+                                          (bragi--trim line)))))
+            (t
+              (flush)
+              (push line body)))))
       (close-example)
       (flush))
     (let* ((entries (nreverse entries))
@@ -373,11 +373,11 @@ prose is code, not a tag."
                              (unless (memq keyword
                                            (mapcar #'car bragi--jsdoc-section-order))
                                (when-let* ((title (bragi--jsdoc-title keyword)))
-                                 (cons title
-                                       (cl-remove-if-not
-                                        (lambda (entry)
-                                          (eq (car entry) keyword))
-                                        entries)))))
+                                          (cons title
+                                                (cl-remove-if-not
+                                                 (lambda (entry)
+                                                   (eq (car entry) keyword))
+                                                 entries)))))
                            (delete-dups (mapcar #'car entries)))))))
       (string-join
        (delq nil
@@ -395,7 +395,7 @@ space would say there was something to read."
   (let ((items (delq nil
                      (mapcar (lambda (item)
                                (let ((text (if (stringp item)
-                                               item
+                                             item
                                              (bragi--jsdoc-item item))))
                                  (unless (string-empty-p text) text)))
                              (cdr group)))))
@@ -405,7 +405,7 @@ space would say there was something to read."
                            ;; Two examples are two blocks of code, and a
                            ;; blank line is what says so.
                            (if (equal (car group) "Examples")
-                               "\n\n"
+                             "\n\n"
                              "\n"))))))
 
 (defun bragi--jsdoc-to-markdown (text)
@@ -417,18 +417,18 @@ space would say there was something to read."
 ;; ====== The comment a JavaScript or TypeScript file documents with ======
 
 (defun bragi--jsdoc-text (beg end)
-  "Return the documentation of the JSDoc comment BEG..END, without its gutter."
+  "Return what the JSDoc comment BEG..END documents, without its gutter."
   (let* ((raw (bragi--trim (buffer-substring-no-properties beg end)))
-         (body (string-remove-prefix "/**" raw))
-         (body (if (string-suffix-p "*/" body)
-                   (string-remove-suffix "*/" body)
+         (without-open (string-remove-prefix "/**" raw))
+         (body (if (string-suffix-p "*/" without-open)
+                 (string-remove-suffix "*/" without-open)
                  ;; `/**/': the star that opens it is the one that closes it.
                  "")))
     (bragi--trim
      (string-join
       (mapcar (lambda (line)
                 (if (string-match "\\`[ \t]*\\*[ \t]?" line)
-                    (substring line (match-end 0))
+                  (substring line (match-end 0))
                   line))
               (split-string body "\n"))
       "\n"))))

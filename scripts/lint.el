@@ -93,4 +93,6 @@ added anywhere."
 
 (message "lint: clean")
 
+(provide 'bragi-lint)
+
 ;;; lint.el ends here

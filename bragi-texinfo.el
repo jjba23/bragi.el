@@ -1,4 +1,4 @@
-;;; bragi-texinfo.el --- Texinfo and Scribble docstrings, read as documentation -*- lexical-binding: t -*-
+;;; bragi-texinfo.el --- Texinfo and Scribble docstrings -*- lexical-binding: t -*-
 
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
@@ -146,20 +146,21 @@ commands inside out."
              (depth 0)
              (index open)
              (end nil))
-        (if (not pair)
-            (progn (push (substring text position open) out)
-                   (setq position open))
-          (while (and (< index (length text)) (null end))
-            (pcase (aref text index)
-              (?{ (cl-incf depth))
-              (?} (if (zerop depth) (setq end index) (cl-decf depth))))
-            (cl-incf index))
-          (if (or (null end) (not (string-match-p "[{}]" (substring text open end))))
+        (if pair
+          (progn
+            (while (and (< index (length text)) (null end))
+              (pcase (aref text index)
+                     (?{ (cl-incf depth))
+                     (?} (if (zerop depth) (setq end index) (cl-decf depth))))
+              (cl-incf index))
+            (if (or (null end) (not (string-match-p "[{}]" (substring text open end))))
               (progn (push (substring text position open) out)
-                     (setq position open))
-            (push (substring text position (match-beginning 0)) out)
-            (push (concat (cdr pair) (substring text open end) (cdr pair)) out)
-            (setq position (1+ end))))))
+                (setq position open))
+              (push (substring text position (match-beginning 0)) out)
+              (push (concat (cdr pair) (substring text open end) (cdr pair)) out)
+              (setq position (1+ end))))
+          (push (substring text position open) out)
+          (setq position open))))
     (push (substring text position) out)
     (apply #'concat (nreverse out))))
 
@@ -194,9 +195,9 @@ the line rather than left as `@code{' in the prose."
                 (lambda (match)
                   (let ((name (string-trim (match-string 2 match))))
                     (pcase (match-string 1 match)
-                      ("pxref" (format "see “%s”" name))
-                      ("xref" (format "See “%s”" name))
-                      (_ (format "“%s”" name)))))
+                           ("pxref" (format "see “%s”" name))
+                           ("xref" (format "See “%s”" name))
+                           (_ (format "“%s”" name)))))
                 text))
     (setq text (bragi--replace
                 "@uref{\\([^},]*\\)[ \t]*,[ \t]*\\([^}]*\\)}"
@@ -212,8 +213,8 @@ the line rather than left as `@code{' in the prose."
                 (lambda (match) (format "<%s>" (match-string 1 match))) text))
     (setq text (bragi--texinfo-symbols-in text))
     (setq text (bragi--replace "@\\([{}@]\\)"
-                                        (lambda (match) (match-string 1 match))
-                                        text))
+                               (lambda (match) (match-string 1 match))
+                               text))
     ;; A command left open at the end of its line is closed there: the
     ;; docstring said where it began, and one forgotten brace is no reason
     ;; to show `@code{' to the reader.
@@ -223,7 +224,7 @@ the line rather than left as `@code{' in the prose."
        (let ((pair (assoc-string (match-string 1 match)
                                  bragi--texinfo-inline-commands)))
          (if pair
-             (concat (cdr pair) (match-string 2 match) (cdr pair))
+           (concat (cdr pair) (match-string 2 match) (cdr pair))
            (match-string 0 match))))
      text)))
 
@@ -269,18 +270,29 @@ follows it."
   (if (string-match (format "\\`[ \t]*@\\(%s\\)\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'"
                             (regexp-opt bragi--texinfo-definitions))
                     line)
-      (let* ((parts (bragi--texinfo-definition-arguments
-                     (or (match-string 2 line) "")))
-             (qualifiers (nth 0 parts))
-             (name (or (nth 1 parts) ""))
-             (args (or (nth 2 parts) "")))
-        (bragi--trim
-         (concat (and qualifiers
-                      (concat "*" (mapconcat #'identity qualifiers " ") "* "))
-                 (format "**`%s`**" (bragi--texinfo-inline name))
-                 (and (not (string-empty-p args))
-                      (concat " " (bragi--texinfo-inline args))))))
+    (let* ((parts (bragi--texinfo-definition-arguments
+                   (or (match-string 2 line) "")))
+           (qualifiers (nth 0 parts))
+           (name (or (nth 1 parts) ""))
+           (args (or (nth 2 parts) "")))
+      (bragi--trim
+       (concat (and qualifiers
+                    (concat "*" (mapconcat #'identity qualifiers " ") "* "))
+               (format "**`%s`**" (bragi--texinfo-inline name))
+               (and (not (string-empty-p args))
+                    (concat " " (bragi--texinfo-inline args))))))
     line))
+
+(defconst bragi--texinfo-code-blocks
+  "example\\|lisp\\|smallexample\\|smalllisp\\|verbatim"
+  "The Texinfo commands that open a block of code, as an alternation.
+
+`@example' is the one Guile's documentation writes; the others are the
+spellings the Emacs manuals use for the same thing.")
+
+(defconst bragi--texinfo-list-blocks
+  "itemize\\|enumerate\\|table"
+  "The Texinfo commands that open a list, as an alternation.")
 
 (defun bragi--texinfo-to-markdown (text)
   "Turn the Texinfo in TEXT into Markdown, which `gfm-view-mode' can show.
@@ -291,84 +303,98 @@ become the emphasis and code they mark.  An item of a list may carry its
 text under a bare `@item', as Guile writes it.  A command this does not
 know is left as it is written, which is kinder than deleting what it
 guessed wrong."
-  (let ((in-code nil) (list-kind nil) (number 0) (item nil) (out '()))
+  (let ((in-code nil)
+        (list-kind nil)
+        (code-open (concat "\\`[ \t]*@\\(" bragi--texinfo-code-blocks
+                           "\\)[ \t]*\\'"))
+        (code-close (concat "\\`[ \t]*@end \\(?:" bragi--texinfo-code-blocks
+                            "\\)[ \t]*\\'"))
+        (list-open (concat "\\`[ \t]*@\\(" bragi--texinfo-list-blocks
+                           "\\)\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'"))
+        (number 0)
+        (item nil)
+        (out '()))
     ;; `@end enumerate' may be wrapped between the command and its name, and
     ;; read line by line it would leave the item it ends open.
     (setq text (bragi--replace
                 "[ \t]*@end[ \t]*\n[ \t]*"
+                ;; The replacement is a prefix, not the first line of a
+                ;; docstring: the rule reads a lone string in a lambda's body
+                ;; as one, and this one is a `@end ' to write.
+                ;; sift:disable-next-line docstring-first-line
                 (lambda (_match) "\n@end ")
                 text))
     ;; And it may end the last line of the block it closes, as Guix writes
     ;; `@result{} "V" @end example', which read line by line never closes.
     (setq text (bragi--replace
-                "[ \t]+\\(@end[ \t]+\\(?:example\\|lisp\\|smallexample\\|smalllisp\\|verbatim\\|itemize\\|enumerate\\|table\\)\\)"
+                (concat "[ \t]+\\(@end[ \t]+\\(?:" bragi--texinfo-code-blocks
+                        "\\|" bragi--texinfo-list-blocks "\\)\\)")
                 (lambda (match) (concat "\n" (match-string 1 match)))
                 text))
     (cl-labels
-        ((flush-item ()
-           (when item
-             (let ((body (bragi--texinfo-inline
-                          (string-trim (string-join (nreverse item) " ")))))
-               (push (pcase list-kind
-                       ('number (cl-incf number) (format "%d. %s" number body))
-                       ('code (format "- `%s`" body))
-                       (_ (format "- %s" body)))
-                     out))
-             (setq item nil))))
+      ((flush-item ()
+                   (when item
+                     (let ((body (bragi--texinfo-inline
+                                  (string-trim (string-join (nreverse item) " ")))))
+                       (push (pcase list-kind
+                                    ('number (cl-incf number) (format "%d. %s" number body))
+                                    ('code (format "- `%s`" body))
+                                    (_ (format "- %s" body)))
+                             out))
+                     (setq item nil))))
       (dolist (line (split-string (bragi--texinfo-join-commands
                                    (substring-no-properties text))
                                   "\n"))
         (cond
-         ((string-match "\\`[ \t]*@\\(example\\|lisp\\|smallexample\\|smalllisp\\|verbatim\\)[ \t]*\\'" line)
-          (flush-item)
-          (setq in-code t)
-          (push "```scheme" out))
-         ((and in-code
-               (string-match "\\`[ \t]*@end \\(?:example\\|lisp\\|smallexample\\|smalllisp\\|verbatim\\)[ \t]*\\'" line))
-          (setq in-code nil)
-          (push "```" out))
-         (in-code (push (bragi--texinfo-plain line) out))
-         ((string-match "\\`[ \t]*@\\(itemize\\|enumerate\\|table\\)\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
-          (flush-item)
-          (let ((argument (match-string 2 line)))
-            (setq list-kind (pcase (match-string 1 line)
-                              ("enumerate" 'number)
-                              ("table" (if (and argument
-                                                (string-match-p "@code" argument))
-                                           'code 'bullet))
-                              (_ 'bullet))
-                  ;; `@enumerate 0' begins at zero, and the counter is
-                  ;; incremented before the first item is written.
-                  number (if (and argument
-                                  (string-match "\\`[ \t]*\\([0-9]+\\)" argument))
-                             (1- (string-to-number (match-string 1 argument)))
-                           0))))
-         ((string-match "\\`[ \t]*@end \\(?:itemize\\|enumerate\\|table\\)[ \t]*\\'" line)
-          (flush-item)
-          (setq list-kind nil))
-         ((string-match "\\`[ \t]*@itemx?\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
-          (flush-item)
-          (setq item (list (or (match-string 1 line) ""))))
-         ((and item
-               (not (bragi--blank-p line))
-               (not (string-match-p "\\`[ \t]*@" line)))
-          ;; The text under a bare `@item' belongs to the item above it.
-          (push line item))
-         ((string-match "\\`[ \t]*@def[a-z]+\\(?:[ \t].*\\)?\\'" line)
-          (flush-item)
-          (push (bragi--texinfo-definition line) out))
-         ((string-match "\\`[ \t]*@\\(sub\\)?heading\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
-          (flush-item)
-          (push (concat (if (match-string 1 line) "### " "## ")
-                        (bragi--texinfo-inline
-                         (string-trim (or (match-string 2 line) ""))))
-                out))
-         ((string-match "\\`[ \t]*@\\(?:c\\|comment\\)\\b.*\\'" line)
-          (flush-item))
-         ;; A line that is only a block command -- `@quotation', `@group',
-         ;; `@end quotation', Scribble's `@;' -- says nothing to show.
-         ((string-match "\\`[ \t]*@\\(?:end [a-z]+\\|[a-zA-Z-]+\\)[ \t]*\\'" line) nil)
-         (t (flush-item) (push (bragi--texinfo-inline line) out))))
+          ((string-match code-open line)
+           (flush-item)
+           (setq in-code t)
+           (push "```scheme" out))
+          ((and in-code (string-match code-close line))
+           (setq in-code nil)
+           (push "```" out))
+          (in-code (push (bragi--texinfo-plain line) out))
+          ((string-match list-open line)
+           (flush-item)
+           (let ((argument (match-string 2 line)))
+             (setq list-kind (pcase (match-string 1 line)
+                                    ("enumerate" 'number)
+                                    ("table" (if (and argument
+                                                      (string-match-p "@code" argument))
+                                               'code 'bullet))
+                                    (_ 'bullet))
+                   ;; `@enumerate 0' begins at zero, and the counter is
+                   ;; incremented before the first item is written.
+                   number (if (and argument
+                                   (string-match "\\`[ \t]*\\([0-9]+\\)" argument))
+                            (1- (string-to-number (match-string 1 argument)))
+                            0))))
+          ((string-match "\\`[ \t]*@end \\(?:itemize\\|enumerate\\|table\\)[ \t]*\\'" line)
+           (flush-item)
+           (setq list-kind nil))
+          ((string-match "\\`[ \t]*@itemx?\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
+           (flush-item)
+           (setq item (list (or (match-string 1 line) ""))))
+          ((and item
+                (not (bragi--blank-p line))
+                (not (string-match-p "\\`[ \t]*@" line)))
+           ;; The text under a bare `@item' belongs to the item above it.
+           (push line item))
+          ((string-match "\\`[ \t]*@def[a-z]+\\(?:[ \t].*\\)?\\'" line)
+           (flush-item)
+           (push (bragi--texinfo-definition line) out))
+          ((string-match "\\`[ \t]*@\\(sub\\)?heading\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
+           (flush-item)
+           (push (concat (if (match-string 1 line) "### " "## ")
+                         (bragi--texinfo-inline
+                          (string-trim (or (match-string 2 line) ""))))
+                 out))
+          ((string-match "\\`[ \t]*@\\(?:c\\|comment\\)\\b.*\\'" line)
+           (flush-item))
+          ;; A line that is only a block command -- `@quotation', `@group',
+          ;; `@end quotation', Scribble's `@;' -- says nothing to show.
+          ((string-match "\\`[ \t]*@\\(?:end [a-z]+\\|[a-zA-Z-]+\\)[ \t]*\\'" line) nil)
+          (t (flush-item) (push (bragi--texinfo-inline line) out))))
       (flush-item))
     (bragi--squeeze-blank-lines
      (bragi--trim (string-join (nreverse out) "\n")))))
@@ -376,7 +402,7 @@ guessed wrong."
 ;; ====== The string a Scheme definition documents itself with ======
 
 (defun bragi--scheme-text (beg end)
-  "Return the documentation of the Scheme string BEG..END, without its quotes."
+  "Return what the Scheme string BEG..END documents, without its quotes."
   (let ((text (replace-regexp-in-string
                ;; A backslash before a newline continues the line.
                "\\\\\n[ \t]*" ""
@@ -387,15 +413,15 @@ guessed wrong."
                          text position)
       (push (substring text position (match-beginning 0)) out)
       (push (if (match-string 1 text)
-                (let ((code (string-to-number (match-string 1 text) 16)))
-                  (if (and (> code 0) (< code #x110000))
-                      (char-to-string code)
-                    (match-string 0 text)))
+              (let ((code (string-to-number (match-string 1 text) 16)))
+                (if (and (> code 0) (< code bragi--code-point-limit))
+                  (char-to-string code)
+                  (match-string 0 text)))
               (pcase (match-string 3 text)
-                ("n" "\n") ("t" "\t") ("r" "\r") ("a" "\a") ("b" "\b")
-                ("f" "\f") ("v" "\v") ("0" "\0") ("\"" "\"") ("\\" "\\")
-                ;; An escape Scheme does not have is left as written.
-                (other (concat "\\" other))))
+                     ("n" "\n") ("t" "\t") ("r" "\r") ("a" "\a") ("b" "\b")
+                     ("f" "\f") ("v" "\v") ("0" "\0") ("\"" "\"") ("\\" "\\")
+                     ;; An escape Scheme does not have is left as written.
+                     (other (concat "\\" other))))
             out)
       (setq position (match-end 0)))
     (push (substring text position) out)
@@ -411,7 +437,7 @@ it is not: a docstring is not asked to be something its author did not
 write, and `@' in a docstring that is not Texinfo is an ordinary
 character."
   (if (bragi--texinfo-p text)
-      (bragi--texinfo-to-markdown text)
+    (bragi--texinfo-to-markdown text)
     text))
 
 (defconst bragi--scheme-definition-heads
@@ -439,22 +465,22 @@ and comments between them.  A string that is a value -- `(define x
          (head (and list-start (bragi--scheme-head list-start))))
     (and (memq head bragi--scheme-definition-heads)
          (condition-case nil
-             (save-excursion
-               (goto-char (1+ list-start))
-               (forward-comment (point-max))
-               (skip-chars-forward " \t\n")
-               (forward-sexp 1)          ; the head symbol
-               (forward-comment (point-max))
-               (skip-chars-forward " \t\n")
-               ;; The argument list: a list, or for `lambda' also a symbol.
-               (cond ((eq (char-after) ?\()
-                      (forward-sexp 1))
-                     ((eq head 'lambda)
-                      (forward-sexp 1))
-                     (t (signal 'scan-error nil)))
-               (forward-comment (point-max))
-               (skip-chars-forward " \t\n")
-               (= (point) start))
+           (save-excursion
+             (goto-char (1+ list-start))
+             (forward-comment (point-max))
+             (skip-chars-forward " \t\n")
+             (forward-sexp 1) ; the head symbol
+             (forward-comment (point-max))
+             (skip-chars-forward " \t\n")
+             ;; The argument list: a list, or for `lambda' also a symbol.
+             (cond ((eql (char-after) ?\()
+                    (forward-sexp 1))
+                   ((eq head 'lambda)
+                    (forward-sexp 1))
+                   (t (signal 'scan-error nil)))
+             (forward-comment (point-max))
+             (skip-chars-forward " \t\n")
+             (= (point) start))
            (error nil)))))
 
 (defun bragi--scheme-ranges (beg end)
@@ -468,25 +494,25 @@ and comments between them.  A string that is a value -- `(define x
         (while (< (point) end)
           (let ((state (syntax-ppss)))
             (cond
-             ((nth 3 state)
-              (let* ((start (nth 8 state))
-                     (stop (condition-case nil (scan-sexps start 1) (error nil))))
-                (when (and stop (bragi--scheme-docstring-p start))
-                  (push (cons start stop) ranges))
-                (goto-char (min (or stop end) end))))
-             ((nth 4 state)
-              (let ((start (nth 8 state)))
-                (goto-char start)
-                (forward-comment 1)
-                ;; A comment the syntax table reports but `forward-comment'
-                ;; does not move over would otherwise be visited forever.
-                (when (<= (point) start) (forward-char 1))))
-             (t
-              ;; The text between strings is skipped in one go: only a
-              ;; quote can begin the docstring this is looking for, and a
-              ;; file is much longer than the docstrings in it.
-              (skip-chars-forward "^\"" end)
-              (when (< (point) end) (forward-char 1))))))))
+              ((nth 3 state)
+               (let* ((start (nth 8 state))
+                      (stop (condition-case nil (scan-sexps start 1) (error nil))))
+                 (when (and stop (bragi--scheme-docstring-p start))
+                   (push (cons start stop) ranges))
+                 (goto-char (min (or stop end) end))))
+              ((nth 4 state)
+               (let ((start (nth 8 state)))
+                 (goto-char start)
+                 (forward-comment 1)
+                 ;; A comment the syntax table reports but `forward-comment'
+                 ;; does not move over would otherwise be visited forever.
+                 (when (<= (point) start) (forward-char 1))))
+              (t
+                ;; The text between strings is skipped in one go: only a
+                ;; quote can begin the docstring this is looking for, and a
+                ;; file is much longer than the docstrings in it.
+                (skip-chars-forward "^\"" end)
+                (when (< (point) end) (forward-char 1))))))))
     (nreverse ranges)))
 
 (provide 'bragi-texinfo)

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Copyright © Josep Bigorra <jjbigorra@gmail.com>
+# bragi.el's own configuration.
+#
+# The package formats and lints itself with sift, and this is the file that
+# says how: a finding at warning or error fails `maak lint', an informational
+# suggestion does not.  That is the line most projects want -- "this is wrong"
+# blocks a merge, "consider this" does not -- and it is a project decision, so
+# it lives in the project rather than in a flag someone has to remember.
+severity: warning
+
+# maak.scm is Scheme, and a Scheme clause is written with square brackets, as
+# Guile's own sources and the Guix code base write them.  The bracket is the
+# boundary of the clause -- a test and a body -- and the two read the same
+# way, so the change is purely visual.
+brackets: square
+
+# The soft limit is 96 columns rather than the 80 an Emacs Lisp file is given,
+# because the lines this package cannot break are the ones that belong to a
+# reader rather than to the layout: a file header, whose `-*- lexical-binding:
+# t -*-' cookie has to stay on its first line, a docstring's opening sentence,
+# a regular expression, a URL.  The formatter lays the code out two columns in
+# from the opener and breaks what it can, so the limit is a limit on how much a
+# reader scans, not on what the layout would like.
+line-length: 96
+
+# The rules that misread Emacs Lisp rather than this package.  A checker that
+# cannot know a binding is a special variable has nothing to say about a file
+# that binds one, and a rule written for another dialect's identity predicate
+# has nothing to say about `eq' on a character.
+exclude-checkers:
+  # `case-fold-search', and the defcustoms the suite binds to exercise a
+  # smaller cache, are special variables: a `let' binds one for the code that
+  # follows, and no lexical reader mentions it again.
+  - unused-binding
+  # The same reading, from the other side: an initializer that refers to a
+  # special the same `let' binds is a dynamic binding, not a sibling it
+  # cannot see.
+  - let-sibling
+  # `(@ (maak maak) run)' is Guile's module reference, not an SXML attribute
+  # list.
+  - sxml-attributes
+  # bragi keeps the comment levels Emacs's own sources keep: `;;;' opens a
+  # section and marks the `;;;###autoload' cookies, and `;;' is a comment at
+  # any level -- the file header, the body of `;;; Commentary:', a note
+  # between two definitions.  The rule's fix would rewrite the header block
+  # and the commentary into headings, which is not a comment level this
+  # package reads as one.
+  - comment-semicolons

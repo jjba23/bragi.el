@@ -43,24 +43,24 @@ INDEX counts the head as one; nil when the list is too short."
   (save-excursion
     (goto-char start)
     (condition-case nil
-        (progn
-          (down-list 1)
-          (forward-sexp (1- index))
-          (skip-chars-forward " \t\n")
-          (cons (point) (progn (forward-sexp 1) (point))))
+      (progn
+        (down-list 1)
+        (forward-sexp (1- index))
+        (skip-chars-forward " \t\n")
+        (cons (point) (progn (forward-sexp 1) (point))))
       (error nil))))
 
 (defun bragi--elisp-name (form)
   "Return the symbol that heads the list at FORM, or nil."
   (save-excursion
     (goto-char form)
-    (when (eq (char-after) ?\()
+    (when (eql (char-after) ?\()
       (forward-char 1)
       (skip-chars-forward " \t\n")
       (let ((beg (point)))
         (condition-case nil
-            (progn (forward-sexp 1)
-                   (buffer-substring-no-properties beg (point)))
+          (progn (forward-sexp 1)
+            (buffer-substring-no-properties beg (point)))
           (error nil))))))
 
 (defun bragi--elisp-ranges (beg end)
@@ -88,7 +88,7 @@ body of the form: `defun', `defmacro', `defvar', `defcustom', `defface',
                                 (let ((one (bragi--elisp-element
                                             form index)))
                                   (and one
-                                       (eq (char-after (car one)) ?\")
+                                       (eql (char-after (car one)) ?\")
                                        one)))
                               indices)))
                   (when range (push range ranges))))))
@@ -102,10 +102,10 @@ body of the form: `defun', `defmacro', `defvar', `defcustom', `defface',
 keymap that does not exist here is left as it was read."
   (let* ((raw (buffer-substring-no-properties beg end))
          (text (condition-case nil
-                   (read raw)
+                 (read raw)
                  (error (substring raw 1 -1)))))
     (condition-case nil
-        (substitute-command-keys text)
+      (substitute-command-keys text)
       (error text))))
 
 (defun bragi--elisp-to-markdown (text)
