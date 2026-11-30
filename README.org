@@ -57,7 +57,13 @@ and saving never writes it.
   or ~#~ marks go, its Markdown, lists, code and headings are laid out, and a
   Scheme or Emacs Lisp line of three semicolons is the section heading it
   writes. A ~;;;###autoload~ cookie is a directive, not prose, and is left
-  out, and so are the shebang and the coding cookie of a Python file.
+  out, and so are the shebang and the coding cookie of a Python file;
+- a YAML, Nix, shell or Dockerfile file writes comments and no docstring, so
+  its comments are all that is drawn there: a ~#~ run, a Nix ~/* */~, with a
+  shebang left as the directive it is, and with the ~#~ that a YAML literal
+  block or a shell here-document holds left as the text of a string -- a mode
+  that parses with tree-sitter is asked its parse tree, so the two are told
+  apart.
 
 * Installation
 
@@ -85,9 +91,16 @@ TypeScript, Python and Emacs Lisp modes, both their classic and tree-sitter
 variants. Nothing else is needed -- opening the file is the whole command.
 ~M-x bragi-mode~ turns it off in a buffer.
 
+It is turned on in the YAML, Nix, shell and Dockerfile modes as well, where
+there is no docstring to read and the comments are what is drawn: a ~#~ run
+and a Nix ~/* */~, with a shebang and a coding cookie left as the directives
+they are.
+
 What is read is chosen by ~bragi-languages~ (which syntaxes have their
 docstrings read), ~bragi-comments~ (whether ordinary comments are read
-too) and ~bragi-comment-languages~ (in which languages); how it looks by
+too) and ~bragi-comment-languages~ (in which languages; it is where YAML,
+Nix, shell and Dockerfile appear, since a file of theirs holds comments and
+no docstring); how it looks by
 the ~bragi-*~ faces, which inherit the fonts and colours of the theme, so
 ~M-x customize-face~ is enough to change one; what it costs by
 ~bragi-max-size~ (a larger docstring is left as source) and
@@ -152,7 +165,7 @@ procedure with a docstring and the file is read as the program it is:
 
 #+begin_src sh
 maak            # the whole gate: clean, byte-compile, test, lint
-maak test       # the 96 ERT tests
+maak test       # the 106 ERT tests
 maak test -- python   # only the tests of the Python reader
 maak compile    # byte-compile the ten files, in the order they load
 maak lint       # checkdoc, package-lint and sift, as an archive runs them

@@ -75,7 +75,9 @@
 ;;     in a buffer, what text the source writes of them, and how that text
 ;;     is read into Markdown;
 ;;   * `bragi-comments.el' reads the comments that are not documentation, in
-;;     the syntax of the language they are written in;
+;;     the syntax of the language they are written in -- `//', `/* */', `;',
+;;     `#' -- and reads a YAML, Nix, shell or Dockerfile comment as the prose
+;;     it is;
 ;;   * this file is the pipeline: the language of a buffer, the Markdown a
 ;;     docstring is read into, the renderer, the cache, the overlays, the
 ;;     mode, and the hooks that turn it on.
@@ -487,7 +489,11 @@ the session with the interpreter it is.
 
 An ordinary comment is read with the same reader: the `//', `/* */', `;'
 and `#' marks go, its Markdown, lists, `code' and headings are laid out,
-and a Scheme line of three semicolons is the section heading it writes.
+and a Scheme line of three semicolons is the section heading it writes.  A
+YAML, Nix, shell or Dockerfile buffer writes comments and no docstring, so
+its comments are all it has and all it shows -- a `#' run, a Nix
+`/* ... */' -- and the shebang a script begins with is left as the
+directive it is.
 What is read is `bragi-languages' and, for comments, `bragi-comments'
 and `bragi-comment-languages'; the faces are the
 `bragi-*' ones, and the size and cache are the two customizations
@@ -512,7 +518,9 @@ rendering."
                                kotlin-ts-mode-hook scheme-mode-hook scheme-ts-mode-hook
                                rust-mode-hook rust-ts-mode-hook js-mode-hook js-ts-mode-hook
                                js2-mode-hook rjsx-mode-hook typescript-mode-hook
-                               typescript-ts-mode-hook tsx-ts-mode-hook
+                               typescript-ts-mode-hook tsx-ts-mode-hook yaml-mode-hook
+                               yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook sh-mode-hook
+                               bash-ts-mode-hook dockerfile-mode-hook dockerfile-ts-mode-hook
                                python-mode-hook python-ts-mode-hook emacs-lisp-mode-hook
                                lisp-interaction-mode-hook emacs-lisp-ts-mode-hook))
   (add-hook hook #'bragi--enable))

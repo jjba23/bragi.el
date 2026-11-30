@@ -24,15 +24,23 @@
 (add-to-list 'load-path
              (expand-file-name ".." (file-name-directory (file-truename load-file-name))))
 
-;; `markdown-mode' is what a rendered docstring is laid out with.  Where it
-;; is installed through Elpaca it is looked for there, so the rendering
-;; tests run here; `package-install' and every other way of having it on
-;; `load-path' work as well.
-(let ((build (expand-file-name "~/.emacs.d/elpaca/builds/markdown-mode")))
-  (when (file-directory-p build)
-    (add-to-list 'load-path build)))
+;; `markdown-mode' is what a rendered docstring is laid out with, and
+;; `nix-ts-mode' and `yaml-mode' are the major modes of the comment-only
+;; languages that Emacs does not ship.  Where they are installed through
+;; Elpaca they are looked for there, so the tests that need them run here;
+;; `package-install' and every other way of having them on `load-path' work
+;; as well, and a test whose mode or grammar is missing skips itself.
+(dolist (name '("markdown-mode" "yaml-mode" "nix-ts-mode"))
+  (let ((build (expand-file-name name "~/.emacs.d/elpaca/builds")))
+    (when (file-directory-p build)
+      (add-to-list 'load-path build))))
 
 (require 'bragi)
+
+;; A major mode that is not Emacs's own is loaded where it is here, so that
+;; the tests can ask whether it is.
+(dolist (feature '(yaml-mode nix-ts-mode))
+  (require feature nil t))
 
 ;; ====== The renderings ======
 ;;
@@ -61,6 +69,16 @@ answering the question an Emacs asks before it installs one."
   (and (fboundp 'typescript-ts-mode)
        (progn (require 'treesit nil t)
          (treesit-language-available-p 'typescript))))
+
+(defun bragi-test--grammar-ready-p (mode language)
+  "Return non-nil when MODE and the tree-sitter grammar LANGUAGE are here.
+
+A major mode that is defined but whose grammar is missing asks whether to
+install it, which is a question a batch run cannot answer; the tests that
+open such a buffer skip instead."
+  (and (fboundp mode)
+       (progn (require 'treesit nil t)
+         (treesit-language-available-p language))))
 
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
@@ -1131,6 +1149,149 @@ nobody reads the file they drift in."
                                 'display)))
       (should (string-match-p "Set x, and see foo" display))
       (should-not (string-match-p "Parameters" display)))))
+
+;;
+;; ====== The languages that write comments and nothing else ======
+;;
+;; A YAML, Nix, shell or Dockerfile file has no docstring to read: its
+;; comments are all it says, so they are read as the prose they are, with
+;; the reader a Python or Emacs Lisp comment gets.  `bragi-languages' does
+;; not name them -- there is no docstring to leave as source -- and
+;; `bragi-comment-languages' does.
+
+(ert-deftest bragi/a-hash-language-writes-comments-and-no-docstring ()
+  "`shell' and `yaml' are read by their comments, and by `bragi-languages' not."
+  (should (memq 'shell bragi-comment-languages))
+  (should (memq 'yaml bragi-comment-languages))
+  (should (memq 'nix bragi-comment-languages))
+  (should (memq 'dockerfile bragi-comment-languages))
+  (dolist (language '(shell yaml nix dockerfile))
+    (should-not (memq language bragi-languages)))
+  (with-temp-buffer
+    (sh-mode)
+    (should (eq (bragi--language) 'shell))))
+
+(ert-deftest bragi/a-shell-comment-is-prose ()
+  "The `#' run of a shell script is read as the paragraph it is."
+  (with-temp-buffer
+    (sh-mode)
+    (insert (concat "# Stops at the first error.\n#\n"
+                    "# Usage: `frob --all`\necho hi\n"))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "Stops at the first error.\n\nUsage: `frob --all`")))))
+
+(ert-deftest bragi/a-shebang-is-a-directive-in-a-shell-script ()
+  "The `#!/usr/bin/env bash' a script begins with says how to run it."
+  (with-temp-buffer
+    (sh-mode)
+    (insert (concat "#!/usr/bin/env bash\n# -*- mode: sh -*-\n"
+                    "# A note.\necho hi\n"))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "A note.")))))
+
+(ert-deftest bragi/a-heredoc-is-not-a-comment ()
+  "A `#' at the start of a heredoc's line is the text of the heredoc."
+  (with-temp-buffer
+    (sh-mode)
+    (insert "cat <<EOF\n# not a comment\nEOF\n# a comment\n")
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "a comment")))))
+
+(ert-deftest bragi/a-nix-comment-is-read-line-and-block ()
+  "Nix has both a `#' comment and a `/* */' one."
+  (skip-unless (bragi-test--grammar-ready-p 'nix-ts-mode 'nix))
+  (with-temp-buffer
+    (insert (concat "# Builds it.\n#\n# - cheaply\n{ pkgs }:\n\n"
+                    "/* A block comment.\n * With `code` in it.\n */\n1\n"))
+    (nix-ts-mode)
+    (should (eq (bragi--language) 'nix))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 2 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "Builds it.\n\n- cheaply"))
+      (should (equal (bragi--comment-text (car (nth 1 ranges)) (cdr (nth 1 ranges)))
+                     "A block comment.\nWith `code` in it.")))))
+
+(ert-deftest bragi/a-yaml-comment-is-read-and-a-block-scalar-is-not ()
+  "A `#' a literal block holds is the text of the block, not a comment."
+  (skip-unless (bragi-test--grammar-ready-p 'yaml-ts-mode 'yaml))
+  (with-temp-buffer
+    (insert (concat "# A service.\n#\n# - one\nkey: value\n\n"
+                    "note: |\n  # a line of the block scalar\n"))
+    (yaml-ts-mode)
+    (should (eq (bragi--language) 'yaml))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "A service.\n\n- one")))))
+
+(ert-deftest bragi/a-dockerfile-comment-is-read ()
+  (skip-unless (bragi-test--grammar-ready-p 'dockerfile-ts-mode 'dockerfile))
+  (with-temp-buffer
+    (insert "# Builds the thing.\n#\n# - Debian\nFROM debian:stable\n")
+    (dockerfile-ts-mode)
+    (should (eq (bragi--language) 'dockerfile))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "Builds the thing.\n\n- Debian")))))
+
+(ert-deftest bragi/a-shell-comment-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (sh-mode)
+    (insert "#!/bin/sh\n# Stops at the first error.\n#\n# Usage: `frob`\nset -e\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Stops at the first error" display))
+      (should (string-match-p "Usage: frob" display))
+      (should-not (string-match-p "#" display))
+      (should (eq (get-text-property (string-match "Stops" display) 'face display)
+                  'bragi-prose))
+      (should (eq (car-safe (get-text-property (string-match "\\bfrob\\b" display)
+                                               'face display))
+                  'bragi-code)))))
+
+(ert-deftest bragi/a-yaml-comment-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (skip-unless (bragi-test--grammar-ready-p 'yaml-ts-mode 'yaml))
+  (with-temp-buffer
+    (insert "# A service.\n#\n# - one\nkey: value\n")
+    (yaml-ts-mode)
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "A service" display))
+      (should (string-match-p "one" display))
+      (should-not (string-match-p "#" display))
+      (should (eq (get-text-property (string-match "A service" display) 'face display)
+                  'bragi-prose)))))
+
+(ert-deftest bragi/the-mode-follows-the-comment-only-languages ()
+  (with-temp-buffer
+    (sh-mode)
+    (should bragi-mode))
+  (skip-unless (bragi-test--grammar-ready-p 'yaml-ts-mode 'yaml))
+  (with-temp-buffer
+    (yaml-ts-mode)
+    (should bragi-mode)))
 
 ;;
 ;; ====== The cost of reading a file ======

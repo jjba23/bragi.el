@@ -11,14 +11,21 @@
 ;; A comment that is not documentation is still prose, and it is written in
 ;; the same syntaxes the docstrings are: a `//' or `/* */' comment in Java,
 ;; Kotlin, Rust, JavaScript or TypeScript is Markdown already (and a Javadoc
-;; or rustdoc tag in it still means what it means), and a Scheme `;' or a
-;; Python `#' comment is prose, where `@' is an ordinary character.
+;; or rustdoc tag in it still means what it means), and a Scheme `;', a
+;; Python `#', or the `#' a YAML, Nix, shell or Dockerfile file is written
+;; with, is prose, where `@' is an ordinary character.
 ;;
 ;; This reads them: the marks of a run of line comments go and the paragraphs
 ;; they make are laid out, a Scheme or Emacs Lisp line of three semicolons is
 ;; the section heading it writes, and a `;;;###autoload' cookie, a shebang or a
 ;; coding cookie is a directive rather than prose.  A comment written after code
 ;; on its line is left alone.
+;;
+;; A YAML, Nix, shell or Dockerfile buffer writes comments and no docstring,
+;; so its comments are all this package has to read there.  A buffer a
+;; tree-sitter parser reads is asked its parse tree before a `#' is believed:
+;; the mark a YAML block scalar or a shell here-document holds is the text of
+;; a string, and rendering it as a comment would draw the prose of a value.
 
 ;;; Code:
 
@@ -27,13 +34,24 @@
 ;; ====== The marks of a comment, by language ======
 
 (defconst bragi--comment-syntax
-  '((jvm :line "//" :open "/*" :close "*/")
-    (rust :line "//" :open "/*" :close "*/")
-    (javascript :line "//" :open "/*" :close "*/")
+  '((jvm :line "//" :open "/*" :close "*/" :documented t)
+    (rust :line "//" :open "/*" :close "*/" :documented t)
+    (javascript :line "//" :open "/*" :close "*/" :documented t)
+    (nix :line "#" :open "/*" :close "*/")
     (scheme :line ";" :open "#|" :close "|#")
     (python :line "#")
+    (shell :line "#")
+    (yaml :line "#")
+    (dockerfile :line "#")
     (elisp :line ";"))
-  "How each language begins and ends a comment.")
+  "How each language begins and ends a comment.
+
+The `:line' key is the mark of a line comment, and `:open' and `:close' the
+delimiters of a block one, for the languages that have them.  The
+`:documented' key says a language writes documentation comments with an
+extra `/' or `*' -- `///', `//!', `/**', `/*!' -- which the docstring
+readers draw and this file leaves alone: a Nix `/* ... */' is a comment like
+any other, because no reader of this package reads a Nix docstring.")
 
 (defun bragi--documentation-comment-p (start marker)
   "Return non-nil when the comment at START is documentation.
@@ -138,10 +156,14 @@ read on every fontification pass."
 
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
-A JVM or Rust comment is read the way that language's documentation is,
-and a Scheme, Emacs Lisp, Python or JavaScript one as plain prose, where
-Texinfo's `@' and JSDoc's `@param' are ordinary characters."
-  (if (memq language '(scheme elisp python javascript)) 'comment language))
+A JVM, Rust or JavaScript comment is read the way that language's
+documentation is, and a Scheme, Emacs Lisp, Python, YAML, Nix, Shell or
+Dockerfile one as plain prose, where Texinfo's `@' and JSDoc's `@param'
+are ordinary characters."
+  (if (memq language
+            '(scheme elisp python javascript yaml nix shell dockerfile))
+    'comment
+    language))
 
 (defun bragi--comment-cookie-p (start)
   "Return non-nil when the comment that starts at START is a `;;;###' cookie.
@@ -153,16 +175,34 @@ Texinfo's `@' and JSDoc's `@param' are ordinary characters."
 (defun bragi--comment-directive-p (start language)
   "Return non-nil when the comment at START, in LANGUAGE, is not prose.
 
-An Emacs Lisp `;;;###autoload' cookie is a directive; in Python, the
-`#!/usr/bin/env python' a script begins with says how to run the file and
-the `# -*- coding: utf-8 -*-' beside it how to read it, and neither is
-documentation."
-  (if (eq language 'python)
+An Emacs Lisp `;;;###autoload' cookie is a directive; in Python and in a
+shell script, the `#!/usr/bin/env python' the file begins with says how to
+run it and the `# -*- coding: utf-8 -*-' beside it how to read it, and
+neither is documentation."
+  (if (memq language '(python shell))
     (let ((head (buffer-substring-no-properties
                  start (min (point-max) (+ start 4)))))
       (or (string-prefix-p "#!" head)
           (string-prefix-p "# -*" head)))
     (bragi--comment-cookie-p start)))
+
+(defun bragi--comment-mark-p (start)
+  "Return non-nil when START is the first character of a comment.
+
+A buffer that a tree-sitter parser reads is asked which node the mark
+begins: the `#' a YAML block scalar or a shell here-document holds is the
+text of a string, whatever the syntax table makes of the line, and only a
+node whose type says `comment' is a comment.  The node the parser answers
+with may be the anonymous token the mark is written with -- the `//' of a
+Rust comment is two of them -- so the question is asked of the nearest
+named node above it.  A buffer no parser reads is left to the
+syntax-table questions its caller has already asked."
+  (if (and (fboundp 'treesit-node-at) (treesit-parser-list))
+    (let ((node (treesit-node-at start)))
+      (while (and node (not (treesit-node-check node 'named)))
+        (setq node (treesit-node-parent node)))
+      (and node (string-match-p "comment" (treesit-node-type node))))
+    t))
 
 (defun bragi--comment-ranges (beg end)
   "Return the ordinary comment runs between BEG and END, one range each.
@@ -215,7 +255,10 @@ documentation comment, are not runs here."
                                     (or (null inside) (= inside start))))))
                          (bragi--starts-line-p start)
                          (bragi--ends-line-p finish)
-                         (not (bragi--documentation-comment-p start marker)))
+                         (bragi--comment-mark-p start)
+                         (not (and (plist-get syntax :documented)
+                                   (bragi--documentation-comment-p
+                                    start marker))))
                 (cond
                   ((equal marker line)
                    (if (and run-start
