@@ -94,6 +94,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # sift is Scheme, and the action runs the checkout it ships with a Guile
+      # from the runner's packages: one apt-get, and no build.  A runner has
+      # neither sift nor Guile until this step, which is what the action says
+      # when it finds neither.
+      - name: Install Guile, the language sift is written in
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y guile-3.0
+          # The action looks for `guile'.  Debian's package installs
+          # `guile-3.0' and registers the plain name through alternatives,
+          # which a non-interactive apt can leave unset.
+          command -v guile >/dev/null || \
+            sudo ln -s "$(command -v guile-3.0)" /usr/local/bin/guile
       - uses: jjba23/sift@v1.40.5
         with:
           # `ci' is the two questions `maak sift' asks: is the tree formatted
@@ -103,3 +116,4 @@ jobs:
           paths: .
           mode: ci
           severity: warning
+          install: guile
