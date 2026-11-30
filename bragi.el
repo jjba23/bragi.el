@@ -4,7 +4,7 @@
 
 ;; Author: Josep Bigorra <jjbigorra@gmail.com>
 ;; URL: https://github.com/jjba23/bragi.el
-;; Version: 1.2.2
+;; Version: 1.2.3
 ;; Package-Requires: ((emacs "29.1") (markdown-mode "2.5"))
 ;; Keywords: docs, convenience, languages
 ;; SPDX-License-Identifier: MIT
@@ -108,7 +108,7 @@
 (require 'bragi-python)
 (require 'bragi-comments)
 
-(defconst bragi-version "1.2.2"
+(defconst bragi-version "1.2.3"
   "The version of this package.")
 
 (defconst bragi--readers
