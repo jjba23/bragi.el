@@ -5,6 +5,21 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.5.0 (2026-11-30)
+
+*** Changed
+
+- *The build has one `release`, not two.*  ~maak.scm~ carried the bump-based
+  ritual a project of this shape copies in beside the ~[VERSION NOTES]~ one
+  the releases have been cut with, and the second shadowed the first: every
+  load of the file said so, the twenty helpers the first was written with were
+  read by nobody, and the example it hung on the task went with the procedure
+  that was replaced.  The dead block is gone.  What it did that the survivor
+  did not is kept: the gate a release has to pass is the whole ~maak check~ --
+  byte-compile, the suite, checkdoc, package-lint and sift -- rather than the
+  suite alone, so a release cannot ship a lint failure; and the surviving task
+  names an example again, so ~maak explain release~ says what to type.
+
 ** v1.4.0 (2026-11-30)
 
 *** Added
