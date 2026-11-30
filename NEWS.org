@@ -5,6 +5,32 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.2.1 (2026-11-30)
+
+*** Changed
+
+- *The build is a ~maak.scm~, not a Makefile.*  The automation is now a Maak
+  file: a task is a procedure with a docstring, so ~maak --list~ prints the menu
+  and ~maak explain release~ says what the release would run.  The package was
+  the one project of this tree still spelled in ~make~, and ~make~ could not say
+  what a task means -- the ordered byte-compile of nine files, the ERT selector
+  a pattern becomes, or the version written in three files that have to agree.
+
+  The tasks are ~compile~, ~test~ (with an optional ERT selector), ~lint~,
+  ~check~, ~clean~, ~repl~ and ~release~; ~maak~ with no task runs the gate.
+  ~release~ refuses to start with changes other than the notes, on a branch
+  other than a ~main~ that agrees with origin, on a version whose tag exists, or
+  without ~gh~ authenticated; it bumps the two declarations of the version, runs
+  the gate -- which includes the test that compares them with the release notes
+  -- commits them as ~chore(release): X.Y.Z~, tags, pushes and publishes the
+  notes as the release body.
+
+- *The lint check finds the files itself.*  ~scripts/lint.el~ read a list of the
+  nine files written in the script; it reads them from the package's directory
+  now, so a file added to the package is linted without being added in two
+  places.  The GitHub workflow spells the same steps out rather than calling
+  Maak, because a runner has Emacs and not Maak.
+
 ** v1.2.0 (2026-11-30)
 
 *** Changed

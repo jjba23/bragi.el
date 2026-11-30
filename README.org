@@ -135,16 +135,29 @@ and twenty-seven thousand comments besides -- reading and laying out every
 one of them costs about three and a half milliseconds a Python file and
 twenty a Lisp one, and none of them raised an error.
 
-* Tests
+* Tests and the build
+
+The automation is a [[https://github.com/jjba23/maak][Maak]] file, so a task is a
+procedure with a docstring and the file is read as the program it is:
 
 #+begin_src sh
-make test    # 85 ERT tests
-make compile # byte-compile
-make lint    # package-lint and checkdoc, as an archive runs them
+maak            # the whole gate: clean, byte-compile, test, lint
+maak test       # the 85 ERT tests
+maak test -- python   # only the tests of the Python reader
+maak compile    # byte-compile the nine files, in the order they load
+maak lint       # checkdoc and package-lint, as an archive runs them
+maak release -- minor # bump, gate, commit, tag, push and publish
 #+end_src
 
+~maak --list~ prints the tasks with their documentation, and
+~maak explain release~ the calls the release writes.  The GitHub workflow spells
+the same steps out rather than calling them, because a runner has Emacs and not
+Maak; the two are kept in step by hand, and a green build says what a green
+~maak check~ says.
+
 The rendering tests need ~markdown-mode~ on ~load-path~ and are skipped
-without it.
+without it, and the corpus tests read a sample of the machine's own Python and
+Emacs Lisp sources, skipping themselves where it has none.
 
 * License
 

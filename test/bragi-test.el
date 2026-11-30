@@ -11,7 +11,7 @@
 ;; renderer -- is skipped on a machine that does not have it, rather than
 ;; failing for a reason that is not the package's.
 ;;
-;;   make test
+;;   maak test
 
 ;;; Code:
 
