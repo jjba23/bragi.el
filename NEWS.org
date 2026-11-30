@@ -5,6 +5,20 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.2.2 (2026-11-30)
+
+*** Fixed
+
+- *The suite skips the Rust tests on a machine that has no Rust grammar.*
+  `rust-ts-mode` being defined is not the grammar being there: on Emacs 31.1
+  enabling the mode asks whether to install the missing grammar, and a runner
+  has nobody to answer, so the job died on `(end-of-file "Error reading from
+  stdin")` after four failures -- the only job of the matrix that was red,
+  while 29.4 and 30.1 passed.  The six tests that open a Rust buffer now guard
+  on `treesit-language-available-p`, the way the rendering tests guard on
+  `markdown-mode`: they skip where the grammar is absent, and still run -- 85
+  of 85 -- where it is installed.
+
 ** v1.2.1 (2026-11-30)
 
 *** Changed
