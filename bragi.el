@@ -105,6 +105,15 @@
 ;; shown by `gfm-view-mode', so the renderer is asked for once and the
 ;; answer is what the faces of this package restyle.  Without it nothing is
 ;; drawn and the source is left alone.
+;;
+;; Everything a reader might want to change is a customization, in one of
+;; three groups: `bragi-reading' (which syntaxes are read, which comments,
+;; and what a pass may cost), `bragi-modes' (`bragi-mode-hooks', the major
+;; modes the mode turns itself on in) and `bragi-faces' (the six faces a
+;; rendered docstring is drawn with).  `doc/customizing.md' is the guide to
+;; them, `doc/how-it-works.md' the map of what happens to a docstring
+;; between the buffer and the overlay, and `doc/readers.md' the reader of
+;; each syntax.
 
 ;;; Code:
 
@@ -495,10 +504,14 @@ its comments are all it has and all it shows -- a `#' run, a Nix
 `/* ... */' -- and the shebang a script begins with is left as the
 directive it is.
 What is read is `bragi-languages' and, for comments, `bragi-comments'
-and `bragi-comment-languages'; the faces are the
-`bragi-*' ones, and the size and cache are the two customizations
-above.  What point is on shows its source, so editing never sees the
-rendering."
+and `bragi-comment-languages'; the faces are the `bragi-*' ones, and the
+size and cache are the two customizations above.  What point is on shows its
+source, so editing never sees the rendering.
+
+The modes it turns itself on in are `bragi-mode-hooks': add a major mode's
+hook to that list to have it read there, or turn it on in one buffer with
+`M-x bragi-mode'.  `M-x customize-group' on `bragi' gathers the three
+groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
   :lighter nil
   (if bragi-mode
     (progn
@@ -514,15 +527,57 @@ rendering."
   "Turn on `bragi-mode' in this buffer."
   (bragi-mode 1))
 
-(dolist (hook '(java-mode-hook java-ts-mode-hook kotlin-mode-hook
-                               kotlin-ts-mode-hook scheme-mode-hook scheme-ts-mode-hook
-                               rust-mode-hook rust-ts-mode-hook js-mode-hook js-ts-mode-hook
-                               js2-mode-hook rjsx-mode-hook typescript-mode-hook
-                               typescript-ts-mode-hook tsx-ts-mode-hook yaml-mode-hook
-                               yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook sh-mode-hook
-                               bash-ts-mode-hook dockerfile-mode-hook dockerfile-ts-mode-hook
-                               python-mode-hook python-ts-mode-hook emacs-lisp-mode-hook
-                               lisp-interaction-mode-hook emacs-lisp-ts-mode-hook))
+(defcustom bragi-mode-hooks
+  '(java-mode-hook java-ts-mode-hook kotlin-mode-hook kotlin-ts-mode-hook
+                   scheme-mode-hook scheme-ts-mode-hook rust-mode-hook rust-ts-mode-hook
+                   js-mode-hook js-ts-mode-hook js2-mode-hook rjsx-mode-hook
+                   typescript-mode-hook typescript-ts-mode-hook tsx-ts-mode-hook
+                   yaml-mode-hook yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook
+                   sh-mode-hook bash-ts-mode-hook dockerfile-mode-hook
+                   dockerfile-ts-mode-hook python-mode-hook python-ts-mode-hook
+                   emacs-lisp-mode-hook lisp-interaction-mode-hook
+                   emacs-lisp-ts-mode-hook)
+  "The mode hooks `bragi-mode' turns itself on in.
+
+A hook is here when its major mode writes a syntax `bragi--language' knows:
+one of `bragi-languages', or one of the comment-only languages of
+`bragi-comment-languages'.  Leave one out and its buffers are left as
+source.
+
+A major mode that is not here -- one of your own, or one this package has
+never seen -- is turned on by hand, with the one line every entry above is:
+`(add-hook \\='my-mode-hook #\\='bragi-mode)', written where you keep your
+configuration, which is all any entry in this list does.
+
+The change is for the buffers opened after it; a buffer that is already
+open keeps the mode it was given, and `M-x bragi-mode' turns it off there.
+
+It is the one list a reader changes to say where bragi is on, and it can be
+set the way any variable is -- `M-x customize-variable', a `setq' in your
+configuration, or `custom-set-variables' from a custom file -- because what
+the change does to the hooks is a variable watcher rather than a
+Customize-only setter."
+  :type '(repeat symbol)
+  :group 'bragi-modes)
+
+(defun bragi--mode-hooks-set (symbol new-value operation &rest _)
+  "Move the enabling from SYMBOL's old hooks to those of NEW-VALUE.
+
+This is the watcher on `bragi-mode-hooks'.  OPERATION is what is being done
+to the variable: only `set' moves the hooks, because a `let' is a binding
+rather than a change to what the list says, and a reader who binds it is
+asking what a change would do rather than making one.  The watch function is
+called before the value is installed, so the hooks to take the mode out of
+are still the ones SYMBOL answers with."
+  (when (eq operation 'set)
+    (dolist (hook (symbol-value symbol))
+      (remove-hook hook #'bragi--enable))
+    (dolist (hook new-value)
+      (add-hook hook #'bragi--enable))))
+
+(add-variable-watcher 'bragi-mode-hooks #'bragi--mode-hooks-set)
+
+(dolist (hook bragi-mode-hooks)
   (add-hook hook #'bragi--enable))
 
 (provide 'bragi)

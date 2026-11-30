@@ -30,12 +30,38 @@
   :group 'text
   :prefix "bragi-")
 
+(defgroup bragi-reading nil
+  "What bragi reads, and what reading it costs.
+
+`bragi-languages' says which syntaxes have their docstrings read,
+`bragi-comments' and `bragi-comment-languages' which comments are read
+beside them, and `bragi-max-size' and `bragi-cache-size' what a pass over a
+buffer is allowed to take."
+  :group 'bragi)
+
+(defgroup bragi-modes nil
+  "The modes `bragi-mode' turns itself on in.
+
+Add a major mode to `bragi-mode-hooks' and open a file in it; a mode that is
+not there is turned on by hand, with `(add-hook \\='the-mode-hook
+#\\='bragi-mode)' or `M-x bragi-mode'."
+  :group 'bragi)
+
+(defgroup bragi-faces nil
+  "How a rendered docstring looks.
+
+Each face inherits one the theme already paints -- the prose family, the
+monospace one, a heading's colour, a link -- so a rendered docstring
+changes with the theme like the text around it, and nothing here is a colour
+of its own.  `M-x customize-group' on `bragi-faces' changes one."
+  :group 'bragi)
+
 (defcustom bragi-max-size 20000
   "Largest docstring, in characters, that is rendered.
 A larger one is left as source: a documentation comment is not a place
 where a layout pass should be allowed to take a noticeable amount of time."
   :type 'natnum
-  :group 'bragi)
+  :group 'bragi-reading)
 
 (defcustom bragi-cache-size 512
   "How many rendered docstrings are kept.
@@ -46,7 +72,7 @@ this -- a library module holds a hundred and more -- and the entry that is
 forgotten is the oldest one, so that a pass over such a file renders what
 does not fit and looks up the rest."
   :type 'natnum
-  :group 'bragi)
+  :group 'bragi-reading)
 
 (defcustom bragi-languages '(jvm scheme rust javascript elisp python)
   "The docstring syntaxes this renders.
@@ -60,7 +86,7 @@ and a Dockerfile write comments and nothing else, and are read through
 `bragi-comment-languages'."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
               (const elisp) (const python))
-  :group 'bragi)
+  :group 'bragi-reading)
 
 (defcustom bragi-comments t
   "Render ordinary comments as well as docstrings.
@@ -71,7 +97,7 @@ is written in, with the same faces and the same readers: prose in italic,
 out.  A comment that follows code on its line is left alone, and so is a
 documentation comment, which the docstring readers draw."
   :type 'boolean
-  :group 'bragi)
+  :group 'bragi-reading)
 
 (defcustom bragi-comment-languages
   '(jvm scheme rust javascript yaml nix shell dockerfile elisp python)
@@ -84,7 +110,7 @@ Lisp comment gets."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
               (const yaml) (const nix) (const shell) (const dockerfile)
               (const elisp) (const python))
-  :group 'bragi)
+  :group 'bragi-reading)
 
 (defconst bragi-signature-width 80
   "Width at which a long signature in a rendered docstring is broken.")
@@ -100,27 +126,33 @@ Lisp comment gets."
 
 The prose is italic in every language this reads, and the code, the
 signatures and the headings are not: a quotation of the documentation,
-set apart from the code it documents.")
+set apart from the code it documents."
+  :group 'bragi-faces)
 
 (defface bragi-code '((t :inherit fixed-pitch))
-  "Face of the code and signatures of a rendered docstring.")
+  "Face of the code and signatures of a rendered docstring."
+  :group 'bragi-faces)
 
 (defface bragi-heading
   '((t :inherit (variable-pitch font-lock-function-name-face) :weight bold))
-  "Face of a heading in a rendered docstring.")
+  "Face of a heading in a rendered docstring."
+  :group 'bragi-faces)
 
 (defface bragi-strong '((t :inherit (variable-pitch bold) :slant normal))
   "Face of strong text in a rendered docstring.
 
-Upright, because the prose around it is already italic.")
+Upright, because the prose around it is already italic."
+  :group 'bragi-faces)
 
 (defface bragi-emphasis '((t :inherit (variable-pitch italic bold)))
   "Face of emphasised text in a rendered docstring.
 
-Bold, because the prose around it is already italic.")
+Bold, because the prose around it is already italic."
+  :group 'bragi-faces)
 
 (defface bragi-link '((t :inherit (variable-pitch link)))
-  "Face of a link in a rendered docstring.")
+  "Face of a link in a rendered docstring."
+  :group 'bragi-faces)
 
 ;; ====== HTML entities ======
 

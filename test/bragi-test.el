@@ -1294,6 +1294,36 @@ nobody reads the file they drift in."
     (should bragi-mode)))
 
 ;;
+;; ====== What a reader can change ======
+
+(ert-deftest bragi/the-modes-it-turns-on-are-a-customization ()
+  "`bragi-mode-hooks' is a list a reader edits, and the hooks follow it."
+  (should (custom-variable-p 'bragi-mode-hooks))
+  (should (memq 'python-mode-hook bragi-mode-hooks))
+  (let ((saved bragi-mode-hooks))
+    (unwind-protect
+      (progn
+        (customize-set-variable 'bragi-mode-hooks '(c-mode-hook))
+        (should (memq #'bragi--enable c-mode-hook))
+        (should-not (memq #'bragi--enable python-mode-hook)))
+      (customize-set-variable 'bragi-mode-hooks saved))
+    ;; The list that was saved is the one that is installed again.
+    (should (memq #'bragi--enable python-mode-hook))
+    (should-not (memq #'bragi--enable c-mode-hook))))
+
+(ert-deftest bragi/what-a-reader-can-change-is-in-three-groups ()
+  "The customizations and the faces are where `M-x customize-group' finds them."
+  (dolist (group '(bragi-reading bragi-modes bragi-faces))
+    (should (get group 'custom-group)))
+  (dolist (variable '(bragi-languages bragi-comment-languages bragi-comments
+                                      bragi-max-size bragi-cache-size))
+    (should (assq variable (get 'bragi-reading 'custom-group))))
+  (should (assq 'bragi-mode-hooks (get 'bragi-modes 'custom-group)))
+  (dolist (face '(bragi-prose bragi-code bragi-heading bragi-strong
+                              bragi-emphasis bragi-link))
+    (should (assq face (get 'bragi-faces 'custom-group)))))
+
+;;
 ;; ====== The cost of reading a file ======
 ;;
 ;; A docstring reader runs on every fontification pass, over text it did not
