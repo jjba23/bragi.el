@@ -5,6 +5,36 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.4.0 (2026-11-30)
+
+*** Added
+
+- *Comments in YAML, Nix, shell and Dockerfile files are read too.*  A file
+  of theirs holds comments and no docstring, so its comments are what bragi
+  draws: the ~#~ run a YAML, Nix, shell or Dockerfile file writes, and the
+  ~/* ... */~ a Nix file has as well, read as the prose they are, with the
+  same italic, the same ~code~ and the same lists a Python or Emacs Lisp
+  comment gets.  A shebang and a coding cookie are directives and stay as
+  source, a comment that follows code on its line is left alone, and the
+  reader that reads a comment is still the one that reads a comment.
+
+- *A parsed buffer is asked what a ~#~ is.*  The ~#~ a YAML literal block
+  (~key: |~) or a shell here-document holds is the text of a string, and a
+  syntax table alone cannot tell it from a comment -- so a buffer that a
+  tree-sitter parser reads is asked its parse tree before a mark is
+  believed: the node the mark begins, and the nearest named node above it,
+  whose type has to say ~comment~.  A Rust raw string, a TypeScript template
+  literal and a YAML block scalar are strings to the parser, and are now
+  left as source in the tree-sitter modes as well; a mode without a parser
+  keeps the syntax table's answer, which is what it has.
+
+- *The languages that write no docstring are named where they belong.*
+  ~yaml~, ~nix~, ~shell~ and ~dockerfile~ are in ~bragi-comment-languages~
+  and not in ~bragi-languages~, because there is no docstring in them to
+  leave as source; ~bragi-mode~ turns itself on in ~yaml-mode~,
+  ~yaml-ts-mode~, ~nix-mode~, ~nix-ts-mode~, ~sh-mode~, ~bash-ts-mode~,
+  ~dockerfile-mode~ and ~dockerfile-ts-mode~.
+
 ** v1.3.2 (2026-11-30)
 
 *** Fixed
