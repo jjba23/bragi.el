@@ -5,6 +5,64 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.7.0 (2026-12-01)
+
+*** Added
+
+- *The prose can be drawn upright, and it is one variable that says so.*
+  `bragi-prose-italic` is the choice a docstring's slope was made of: with it
+  `t` -- the default, and the look every release until now has had -- the prose
+  of a rendered docstring is italic, because a docstring is a quotation of the
+  code it documents; with it `nil` the prose is drawn in `bragi-prose-upright`
+  and `*emphasised*` text in `bragi-emphasis-upright`.  Both upright faces are
+  written as their sloped face and one attribute -- `:inherit bragi-prose
+  :slant normal`, `:inherit bragi-emphasis :slant normal` -- so a theme or a
+  reader that repaints the prose repaints them with it, and a `**strong**`
+  word, a heading and a piece of code are upright in either case.  Setting the
+  variable draws every buffer the mode is on in again; a `let` binding of it
+  draws with the value it binds and moves nothing.
+
+- *`M-x bragi-refresh` draws every buffer again.*  A rendering keeps the faces
+  it was made with, so a reader who changes what is drawn -- by a variable, or
+  by hand from a Lisp form -- needs the renderings made before the change
+  forgotten and the buffers that hold them fontified again.  The command does
+  both, in every buffer the mode is on in, and it is what a change of
+  `bragi-prose-italic` runs by itself.  A face a reader changed with `M-x
+  customize-face` needs none of it: a face is resolved when the text is drawn
+  on the screen, not when the rendering is made.
+
+*** Changed
+
+- *A failure is reported once per message, not once per buffer.*  `bragi--reported`
+  was a flag, so the first failure a buffer met silenced every failure after
+  it, for the rest of the session, including the ones that were different bugs.
+  It is a table of the messages reported -- emptied when it holds
+  `bragi--reported-limit` of them, and reset when the mode is turned off -- so
+  the same failure on every pass over the same docstring is still one line in
+  the echo area, and a failure that says something else is a line of its own.
+  A docstring whose text cannot be read is now reported rather than swallowed:
+  it is still left as source, and the docstrings around it are still drawn.
+
+- *The rendering cache's order describes the cache.*  The queue of keys was
+  appended to at every put and popped from the front at every eviction, which
+  is a walk of the whole queue per rendering, and a cache emptied whole by a
+  caller left the queue describing entries that were gone: the cache then
+  cleared itself on every entry it took.  The newest key is pushed to the front
+  now -- constant time, which is what a put has to be -- and the oldest eighth
+  is dropped in one walk of the back of the list, with the order going with the
+  table when the table is cleared.  A key that is put twice is one entry in the
+  order, and the second fact is what the first one is checked against: the
+  number of entries in the cache is the number of keys in the order.
+
+- *A pass asks the buffer's language once.*  `bragi--language` is a walk of the
+  major modes this package knows, and it was asked for every docstring, every
+  comment and every comment's text of a region.  The pass asks it once and
+  hands the answer down: `bragi--draw`, `bragi--comment-ranges` and
+  `bragi--comment-text` take it as an optional argument, and still work it out
+  themselves for a caller that has not asked.  The generation an overlay is
+  drawn with is the buffer's own now, rather than one number shared by every
+  buffer a pass runs in.
+
 ** v1.6.0 (2026-11-30)
 
 *** Added

@@ -500,6 +500,123 @@ nobody reads the file they drift in."
   (should-not (eq (face-attribute 'bragi-code :slant nil t) 'italic))
   (should (eq (face-attribute 'bragi-emphasis :slant nil t) 'italic)))
 
+(ert-deftest bragi/the-prose-can-be-upright ()
+  "`bragi-prose-italic' is the one choice a reader most often wants back."
+  (should bragi-prose-italic)
+  (should (assq 'bragi-prose-italic (get 'bragi-faces 'custom-group)))
+  ;; The upright faces are the sloped ones with the one attribute taken off,
+  ;; and with nothing else about them changed: a theme that repaints the
+  ;; prose repaints these with it.
+  (should-not (eq (face-attribute 'bragi-prose-upright :slant nil t) 'italic))
+  (should-not (eq (face-attribute 'bragi-emphasis-upright :slant nil t) 'italic))
+  (should (equal (face-attribute 'bragi-prose-upright :family nil t)
+                 (face-attribute 'bragi-prose :family nil t)))
+  (should (equal (face-attribute 'bragi-emphasis-upright :family nil t)
+                 (face-attribute 'bragi-emphasis :family nil t)))
+  (should (eq (face-attribute 'bragi-emphasis-upright :weight nil t) 'bold))
+  ;; And they are the faces the drawing picks when the option is nil.
+  (should (eq (bragi--prose-face) 'bragi-prose))
+  (should (eq (bragi--emphasis-face) 'bragi-emphasis))
+  (let ((bragi-prose-italic nil))
+    (should (eq (bragi--prose-face) 'bragi-prose-upright))
+    (should (eq (bragi--emphasis-face) 'bragi-emphasis-upright))))
+
+(ert-deftest bragi/a-docstring-is-drawn-upright-when-the-option-says-so ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert (concat "def f():\n"
+                    "    \"\"\"Doc one, with *emphasis* and `code`.\"\"\"\n"
+                    "    return 1\n"))
+    (goto-char (point-max))
+    (let ((bragi-prose-italic nil))
+      (bragi-mode 1)
+      (bragi--fontify (point-min) (point-max))
+      (should (= 1 (bragi-test--overlays)))
+      (let ((display (overlay-get (car (bragi-test--bragi-overlays)) 'display)))
+        (should (eq (get-text-property (string-match "Doc" display) 'face display)
+                    'bragi-prose-upright))
+        (should (eq (get-text-property (string-match "emphasis" display)
+                                       'face display)
+                    'bragi-emphasis-upright))
+        ;; The code does not lean either way.
+        (should (eq (car-safe (get-text-property (string-match "\\bcode\\b" display)
+                                                 'face display))
+                    'bragi-code))))))
+
+(ert-deftest bragi/turning-the-italic-off-draws-the-buffers-again ()
+  "A rendering keeps the faces it was made with, so the cache goes with it."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (clrhash bragi--cache)
+  (setq bragi--cache-order nil)
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (should (eq (get-text-property
+                 0 'face (overlay-get (car (bragi-test--bragi-overlays)) 'display))
+                'bragi-prose))
+    (unwind-protect
+      (progn
+        (customize-set-variable 'bragi-prose-italic nil)
+        ;; The renderings made before the change are forgotten with it, and
+        ;; the buffer is left to be fontified again.
+        (should (= 0 (hash-table-count bragi--cache)))
+        (should (= 0 (bragi-test--overlays)))
+        (bragi--fontify (point-min) (point-max))
+        (should (= 1 (bragi-test--overlays)))
+        (should (eq (get-text-property
+                     0 'face (overlay-get (car (bragi-test--bragi-overlays))
+                                          'display))
+                    'bragi-prose-upright)))
+      (customize-set-variable 'bragi-prose-italic t))))
+
+(ert-deftest bragi/a-binding-of-the-option-does-not-redraw-anything ()
+  "A `let' is a question about the option, not a change to what it says."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (clrhash bragi--cache)
+  (setq bragi--cache-order nil)
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (let ((bragi-prose-italic nil))
+      (bragi--fontify (point-min) (point-max))
+      (should (= 1 (bragi-test--overlays)))
+      ;; The rendering a binding made is a rendering of its own, kept under a
+      ;; key of its own: it cannot be handed to a pass that draws sloped.
+      (should (= 2 (hash-table-count bragi--cache))))
+    (bragi--fontify (point-min) (point-max))
+    (should (eq (get-text-property
+                 0 'face (overlay-get (car (bragi-test--bragi-overlays)) 'display))
+                'bragi-prose))))
+
+(ert-deftest bragi/the-rendering-can-be-asked-for-again ()
+  "`bragi-refresh' forgets the renderings and draws the buffers again."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (should (commandp #'bragi-refresh))
+  (clrhash bragi--cache)
+  (setq bragi--cache-order nil)
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (should (= 1 (hash-table-count bragi--cache)))
+    (bragi-refresh)
+    (should (= 0 (hash-table-count bragi--cache)))
+    ;; What was drawn is drawn again by the next pass, from the same text.
+    (should (= 0 (bragi-test--overlays)))
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))))
+
 (ert-deftest bragi/an-inline-tag-may-wrap-and-hold-a-backslash ()
   "A tag wrapped over two lines, or holding a backslash, is still read."
   (should (equal (bragi--normalize
@@ -1487,6 +1604,34 @@ reader walk back to the opening bracket for every string in it."
     (bragi--fontify (point-min) (point-max))
     (should (= 1 (bragi-test--overlays)))))
 
+(ert-deftest bragi/a-failure-is-reported-once-and-a-new-one-is-reported ()
+  "A buffer that failed once is not a buffer whose later failures are silent."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    \"\"\"Doc.\"\"\"\n    return 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (let ((said '())
+          (failure "the first"))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format-string &rest args)
+                   (push (apply #'format format-string args) said)))
+                ((symbol-function 'bragi--python-text)
+                 (lambda (_beg _end) (error "%s" failure))))
+        (bragi--fontify (point-min) (point-max))
+        (bragi--fontify (point-min) (point-max))
+        ;; The same failure on the same text is one line, not a line a pass.
+        (should (equal (reverse said) '("bragi: the first")))
+        ;; A failure that says something else is a failure of its own.
+        (setq failure "the second")
+        (bragi--fontify (point-min) (point-max))
+        (should (equal (reverse said) '("bragi: the first" "bragi: the second"))))
+      ;; Turning the mode off forgets what was reported, so a buffer turned
+      ;; on again says what it fails at.
+      (bragi-mode -1)
+      (should-not bragi--reported))))
+
 (ert-deftest bragi/the-cache-forgets-the-oldest-entry-and-keeps-the-rest ()
   (let ((bragi-cache-size 8)
         (bragi--cache (make-hash-table :test #'equal))
@@ -1496,6 +1641,43 @@ reader walk back to the opening bracket for every string in it."
     (should (<= (hash-table-count bragi--cache) 8))
     (should (gethash (list 'python "doc 19") bragi--cache))
     (should-not (gethash (list 'python "doc 0") bragi--cache))))
+
+(ert-deftest bragi/the-order-of-the-cache-describes-the-cache ()
+  "The queue of keys is the table it describes, however it is filled.
+
+A key that is put twice is one entry, and a cache whose table was emptied
+under its order becomes a cache again rather than a table that is cleared on
+every entry."
+  (let ((bragi-cache-size 8)
+        (bragi--cache (make-hash-table :test #'equal))
+        (bragi--cache-order nil))
+    (dotimes (i 40)
+      (bragi--cache-put (list 'python (format "doc %d" i)) "rendered"))
+    (should (= (hash-table-count bragi--cache) (length bragi--cache-order)))
+    (bragi--cache-put (list 'python "doc 39") "rendered")
+    (should (= 1 (cl-count (list 'python "doc 39") bragi--cache-order
+                           :test #'equal)))
+    (should (= (hash-table-count bragi--cache) (length bragi--cache-order)))
+    ;; A caller -- or a test -- that empties the table leaves the order
+    ;; describing entries that are gone; the cache is a cache again.
+    (clrhash bragi--cache)
+    (dotimes (i 20)
+      (bragi--cache-put (list 'python (format "more %d" i)) "rendered"))
+    (should (= (hash-table-count bragi--cache) (length bragi--cache-order)))
+    (should (gethash (list 'python "more 19") bragi--cache))
+    (should-not (gethash (list 'python "more 0") bragi--cache))))
+
+(ert-deftest bragi/a-key-remembers-the-option-it-was-made-with ()
+  "The slant the prose is drawn with is part of what a rendering is of."
+  (skip-unless (bragi-test--markdown-ready-p))
+  (clrhash bragi--cache)
+  (setq bragi--cache-order nil)
+  (let ((sloped (bragi--display "Adds one." 'python))
+        (upright (let ((bragi-prose-italic nil))
+                   (bragi--display "Adds one." 'python))))
+    (should (and sloped upright))
+    (should-not (eq sloped upright))
+    (should (= 2 (hash-table-count bragi--cache)))))
 
 (ert-deftest bragi/a-cache-of-no-size-is-no-cache ()
   (let ((bragi-cache-size 0)

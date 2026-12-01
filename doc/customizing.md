@@ -19,7 +19,7 @@ flowchart TD
         Q{"what do you want<br/>to change?"}
         Q -- "which syntaxes are read" --> A["bragi-languages<br/>bragi-comments<br/>bragi-comment-languages"]
         Q -- "which modes turn it on" --> B["bragi-mode-hooks<br/>or one add-hook"]
-        Q -- "how a docstring looks" --> C["bragi-prose, bragi-code,<br/>bragi-heading, bragi-strong,<br/>bragi-emphasis, bragi-link"]
+        Q -- "how a docstring looks" --> C["bragi-prose-italic<br/>and the six faces<br/>it draws the prose with"]
         Q -- "what a pass costs" --> D["bragi-max-size<br/>bragi-cache-size"]
     end
 
@@ -91,33 +91,56 @@ M-x bragi-mode
 ## How it looks
 
 Six faces, each inheriting one the theme already paints, so a rendered
-docstring changes with the theme like the text around it:
+docstring changes with the theme like the text around it, and two more the
+prose is drawn with when it is not italic:
 
-| face             | inherits                                         | it is                    |
-|------------------+--------------------------------------------------+--------------------------|
-| `bragi-prose`    | `(variable-pitch italic)`                        | the prose of every docstring |
-| `bragi-code`     | `fixed-pitch`                                    | code, signatures, inline code |
-| `bragi-heading`  | `(variable-pitch font-lock-function-name-face)` and bold | a heading         |
-| `bragi-strong`   | `(variable-pitch bold)`, upright                 | `**strong**` text        |
-| `bragi-emphasis` | `(variable-pitch italic bold)`                   | `*emphasised*` text      |
-| `bragi-link`     | `(variable-pitch link)`                          | a link                   |
+| face                     | inherits                            | it is                    |
+|--------------------------+-------------------------------------+--------------------------|
+| `bragi-prose`            | `(variable-pitch italic)`           | the prose of every docstring |
+| `bragi-prose-upright`    | `bragi-prose`, `:slant normal`      | the same prose when `bragi-prose-italic` is nil |
+| `bragi-code`             | `fixed-pitch`                       | code, signatures, inline code |
+| `bragi-heading`          | `(variable-pitch font-lock-function-name-face)` and bold | a heading |
+| `bragi-strong`           | `(variable-pitch bold)`, upright    | `**strong**` text        |
+| `bragi-emphasis`         | `(variable-pitch italic bold)`      | `*emphasised*` text      |
+| `bragi-emphasis-upright` | `bragi-emphasis`, `:slant normal`   | the same emphasis when `bragi-prose-italic` is nil |
+| `bragi-link`             | `(variable-pitch link)`             | a link                   |
 
 The layout -- bullets, fenced blocks, tables, the blank line between two
 paragraphs -- is `gfm-view-mode`'s, and the faces restyle what it lays out.
+
 The prose is italic because a docstring is a quotation of the code, and that
-is the one choice a reader most often wants back:
+is the one choice a reader most often wants back, so it is a variable of its
+own rather than a face to describe again:
 
 ```elisp
 ;; The prose upright, the emphasis marked by weight alone
-(with-eval-after-load 'bragi
-  (custom-set-faces
-   '(bragi-prose ((t :inherit variable-pitch)))
-   '(bragi-emphasis ((t :inherit (variable-pitch bold) :slant normal)))))
+(setq bragi-prose-italic nil)
 ```
 
-`M-x customize-face RET bragi-prose RET` does the same thing for one face, and
-a theme that sets `variable-pitch`, `fixed-pitch` or `link` moves all six with
-it: nothing here is a colour of its own.
+With it nil the prose is drawn in `bragi-prose-upright` and `*emphasised*`
+text in `bragi-emphasis-upright`; a `**strong**` word, a heading and a piece
+of code are upright in either case.  Both upright faces are written as their
+sloped face and one attribute, so a theme that repaints `bragi-prose` or
+`bragi-emphasis` repaints them with it, and a reader who wants the upright
+prose to look like something else of their own describes that one face:
+
+```elisp
+;; Upright prose, and an emphasis that is underlined rather than sloped
+(custom-set-faces
+ '(bragi-prose-upright ((t :inherit variable-pitch)))
+ '(bragi-emphasis-upright ((t :inherit (variable-pitch bold) :underline t))))
+```
+
+Setting the variable draws every buffer `bragi-mode` is on in again, because
+a rendering keeps the faces it was made with.  `M-x bragi-refresh` is the same
+by hand, and it is what a reader needs after changing something else that is
+read at drawing time -- the languages, say -- or after adding to the cache
+from a Lisp form of their own.  A face changed with `M-x customize-face RET
+bragi-prose RET` needs none of it: a face is resolved when the text is drawn
+on the screen, not when the rendering is made.
+
+Nothing here is a colour of its own: a theme that sets `variable-pitch`,
+`fixed-pitch` or `link` moves every face with it.
 
 ## What a pass costs
 
@@ -143,5 +166,7 @@ leaving it as source is the right answer more often than drawing it.
 - [The readers](readers.md) -- how each syntax is read, and what it does with
   the corners of it.
 - `M-x customize-group RET bragi RET` -- the same three groups, as a buffer.
+- `M-x bragi-refresh` -- draw every buffer again, after a change of a
+  variable that decides what is drawn.
 - `M-x describe-variable`, `M-x describe-face` -- the docstring of any one of
   them, which is where the details of one option live.

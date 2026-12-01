@@ -53,7 +53,10 @@ not there is turned on by hand, with `(add-hook \\='the-mode-hook
 Each face inherits one the theme already paints -- the prose family, the
 monospace one, a heading's colour, a link -- so a rendered docstring
 changes with the theme like the text around it, and nothing here is a colour
-of its own.  `M-x customize-group' on `bragi-faces' changes one."
+of its own.  `bragi-prose-italic' says whether the prose is drawn in italics
+and the two upright faces are what it is drawn with when it is not; each of
+those is written as its sloped face and one attribute, so a theme moves both
+with it.  `M-x customize-group' on `bragi-faces' changes one."
   :group 'bragi)
 
 (defcustom bragi-max-size 20000
@@ -92,7 +95,8 @@ and a Dockerfile write comments and nothing else, and are read through
   "Render ordinary comments as well as docstrings.
 A comment that is not documentation -- a `//' run, a `/* ... */' block,
 a Scheme `;' run, a Python `#' or a Nix one -- is shown as the Markdown it
-is written in, with the same faces and the same readers: prose in italic,
+is written in, with the same faces and the same readers: prose in the
+sans-serif family (in italic unless `bragi-prose-italic' says otherwise),
 `code' and fenced examples in the monospace face, lists and headings laid
 out.  A comment that follows code on its line is left alone, and so is a
 documentation comment, which the docstring readers draw."
@@ -121,12 +125,48 @@ Lisp comment gets."
 ;; the monospace one, a heading's colour, a link -- so a rendered docstring
 ;; changes with the theme like the text around it, and nothing here is a
 ;; colour of its own.
+
+(defcustom bragi-prose-italic t
+  "Whether the prose of a rendered docstring is italic.
+
+A docstring is a quotation of the code it documents, and the slope is what
+says so at a glance, so the prose is drawn in italics by default while the
+code, the signatures and the headings stay upright.  It is also the one
+choice a reader most often wants back, which is why it is a variable of its
+own rather than a face a reader has to describe again.
+
+With it nil the prose is drawn in `bragi-prose-upright' -- `bragi-prose'
+without the slope and otherwise the same face -- and `*emphasised*' text in
+`bragi-emphasis-upright', which is the bold it is either way.  A `**strong**'
+word is bold in both, and a heading is upright in both.
+
+Setting it draws every buffer the mode is on in again, since a rendering
+keeps the faces it was made with; `M-x bragi-refresh' is the same by hand.
+Only a `set' of the variable redraws: a `let' binding is a question about
+what the option does, rather than a change to what it says, and it is
+answered by the faces the drawing of that binding picks.
+
+A theme or a reader that repaints `bragi-prose' or `bragi-emphasis' moves
+the upright faces with them, because each is written as its sloped face
+and one attribute."
+  :type 'boolean
+  :group 'bragi-faces)
+
 (defface bragi-prose '((t :inherit (variable-pitch italic)))
   "Face of the prose of a rendered docstring.
 
 The prose is italic in every language this reads, and the code, the
 signatures and the headings are not: a quotation of the documentation,
-set apart from the code it documents."
+set apart from the code it documents.  `bragi-prose-italic' turns the
+slope off, and `bragi-prose-upright' is the face that answers for it."
+  :group 'bragi-faces)
+
+(defface bragi-prose-upright '((t :inherit bragi-prose :slant normal))
+  "Face of the prose of a rendered docstring when it is not italic.
+
+It is `bragi-prose' with the one attribute `bragi-prose-italic' is about
+taken off, so a theme that repaints the prose repaints this with it.  It
+is what the mode draws the prose in when that option is nil."
   :group 'bragi-faces)
 
 (defface bragi-code '((t :inherit fixed-pitch))
@@ -147,7 +187,16 @@ Upright, because the prose around it is already italic."
 (defface bragi-emphasis '((t :inherit (variable-pitch italic bold)))
   "Face of emphasised text in a rendered docstring.
 
-Bold, because the prose around it is already italic."
+Bold, because the prose around it is already italic.  A blockquote is
+drawn with it too, as the emphasis it is."
+  :group 'bragi-faces)
+
+(defface bragi-emphasis-upright '((t :inherit bragi-emphasis :slant normal))
+  "Face of emphasised text in a rendered docstring when the prose is upright.
+
+Upright, because the prose around it is upright: the weight is what marks
+the emphasis then, and the face is `bragi-emphasis' without the slope it
+no longer needs."
   :group 'bragi-faces)
 
 (defface bragi-link '((t :inherit (variable-pitch link)))

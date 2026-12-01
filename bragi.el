@@ -4,7 +4,7 @@
 
 ;; Author: Josep Bigorra <jjbigorra@gmail.com>
 ;; URL: https://github.com/jjba23/bragi.el
-;; Version: 1.6.0
+;; Version: 1.7.0
 ;; Package-Requires: ((emacs "29.1") (markdown-mode "2.5"))
 ;; Keywords: docs, convenience, languages
 ;; SPDX-License-Identifier: MIT
@@ -58,7 +58,11 @@
 ;; The prose is italic in every language.  A docstring is a quotation of the
 ;; code it documents, and the slope is what says so at a glance; the code,
 ;; the signatures and the headings stay upright, and emphasis is heavier
-;; than the prose around it.
+;; than the prose around it.  It is also the one choice a reader most often
+;; wants back, so `bragi-prose-italic' gives it back: with it nil the prose
+;; is drawn in `bragi-prose-upright' -- the same face without the slope --
+;; and emphasis in `bragi-emphasis-upright', which is the weight it is
+;; either way.
 ;;
 ;; The package is one file per thing it knows how to read, and this is the
 ;; one that draws:
@@ -110,10 +114,12 @@
 ;; three groups: `bragi-reading' (which syntaxes are read, which comments,
 ;; and what a pass may cost), `bragi-modes' (`bragi-mode-hooks', the major
 ;; modes the mode turns itself on in) and `bragi-faces' (the six faces a
-;; rendered docstring is drawn with).  `doc/customizing.md' is the guide to
-;; them, `doc/how-it-works.md' the map of what happens to a docstring
-;; between the buffer and the overlay, and `doc/readers.md' the reader of
-;; each syntax.
+;; rendered docstring is drawn with, and the two upright ones
+;; `bragi-prose-italic' draws the prose and its emphasis with).  `M-x
+;; bragi-refresh' draws every buffer again after a change a reader made to
+;; what is drawn.  `doc/customizing.md' is the guide to them,
+;; `doc/how-it-works.md' the map of what happens to a docstring between the
+;; buffer and the overlay, and `doc/readers.md' the reader of each syntax.
 
 ;;; Code:
 
@@ -127,7 +133,7 @@
 (require 'bragi-python)
 (require 'bragi-comments)
 
-(defconst bragi-version "1.6.0"
+(defconst bragi-version "1.7.0"
   "The version of this package.")
 
 (defconst bragi--readers
@@ -175,9 +181,13 @@ through.  The entities a server escaped are turned back into characters
 last, after the markup around them has been read, so that `&lt;T&gt;' is
 a type and not a tag."
   (let* ((text (substring-no-properties text))
-         (texinfo (and (not (memq language
-                                  '(jvm rust javascript comment elisp python)))
-                       (bragi--texinfo-p text)))
+         ;; The languages this package reads with a reader of their own name
+         ;; their own markup, and are not asked whether the text is Texinfo
+         ;; or Javadoc: a Javadoc comment has had its HTML read already, and
+         ;; `@param' in a Python or Emacs Lisp docstring is an ordinary word.
+         (own-markup (memq language
+                           '(jvm rust javascript comment elisp python)))
+         (texinfo (and (not own-markup) (bragi--texinfo-p text)))
          ;; A docstring is written in one syntax or the other, so the text
          ;; has to be asked whether it is Texinfo before it is asked whether
          ;; it is Javadoc: `<B>' is a type parameter, not a bold tag.
@@ -189,6 +199,11 @@ a type and not a tag."
                                      (if reader (funcall reader text) text)))
                          (t text))))
     (let ((out (bragi--unescape-entities
+                ;; A Javadoc comment is not Texinfo and not read as KDoc, but
+                ;; its `<pre>' blocks are code, and a signature written in one
+                ;; of them is broken the way a Scheme `@example' is: the list
+                ;; of languages whose code is already laid out is shorter than
+                ;; the one above by `jvm', on purpose.
                 (if (and (not (memq language
                                     '(rust javascript comment elisp python)))
                          (or texinfo javadoc (string-match-p "^[ \t]*```" text)))
@@ -201,6 +216,23 @@ a type and not a tag."
         out))))
 
 ;; ====== Rendering one docstring ======
+(defun bragi--prose-face ()
+  "Return the face the prose of a rendered docstring is drawn in.
+
+It is `bragi-prose' -- the italic one -- unless `bragi-prose-italic' has
+been turned off, in which case it is `bragi-prose-upright', the same face
+without the slope."
+  (if bragi-prose-italic 'bragi-prose 'bragi-prose-upright))
+
+(defun bragi--emphasis-face ()
+  "Return the face emphasised text of a rendered docstring is drawn in.
+
+An emphasis is marked by a slope of its own when the prose around it has
+one, and by its weight when the prose is upright: reading it in italics
+inside upright prose would be the same emphasis, and reading it in italics
+when the reader asked for none would be the choice they turned off."
+  (if bragi-prose-italic 'bragi-emphasis 'bragi-emphasis-upright))
+
 (defconst bragi--code-faces
   '(markdown-code-face markdown-inline-code-face markdown-pre-face
                        markdown-table-face markdown-language-keyword-face
@@ -229,10 +261,10 @@ a type and not a tag."
                              (memq candidate bragi--code-faces))
                            faces)))
       ((memq 'markdown-bold-face faces) 'bragi-strong)
-      ((memq 'markdown-italic-face faces) 'bragi-emphasis)
-      ((memq 'markdown-blockquote-face faces) 'bragi-emphasis)
+      ((memq 'markdown-italic-face faces) (bragi--emphasis-face))
+      ((memq 'markdown-blockquote-face faces) (bragi--emphasis-face))
       ((memq 'markdown-link-face faces) 'bragi-link)
-      ((null face) 'bragi-prose)
+      ((null face) (bragi--prose-face))
       ;; A Markdown face with none of its own -- the bullet of a list, a
       ;; footnote mark -- is prose: left as it is, it would be the one run in
       ;; the fixed-pitch family, and in upright text, in the whole docstring.
@@ -240,7 +272,7 @@ a type and not a tag."
                    (and (symbolp candidate)
                         (string-prefix-p "markdown-" (symbol-name candidate))))
                  faces)
-       'bragi-prose)
+       (bragi--prose-face))
       (t face))))
 
 (defun bragi--restyle ()
@@ -291,46 +323,95 @@ Return nil when there is no renderer or nothing to show."
           (bragi--only-faces visible))))))
 
 (defvar bragi--cache (make-hash-table :test #'equal)
-  "Rendered docstrings, by the language and the text they were made from.")
+  "Rendered docstrings, by everything their rendering was made from.
+
+The key is what `bragi--cache-key' answers: the language, the slant the
+prose is drawn with, and the text.  A docstring that has not changed is
+rendered once and looked up after that, and the cache is what makes
+scrolling a file of them cheap.")
 
 (defvar bragi--cache-order nil
-  "The keys of `bragi--cache', oldest first.
+  "The keys of `bragi--cache', newest first.
 
 A docstring that has not changed is rendered once and looked up after
 that, and the cache is what makes scrolling a file of them cheap.  It has
 a size, so it must forget; forgetting the oldest entry is not the same as
 forgetting all of them, which is what a fontification pass over a file
-with more docstrings than the cache holds would otherwise cost.")
+with more docstrings than the cache holds would otherwise cost.
+
+The newest key is at the front, because that is the end a list is added to
+in constant time; the ones that go are at the back, and they go an eighth
+at a time, which is one walk of the list for the whole of them.")
+
+(defun bragi--cache-key (text language)
+  "Return the key TEXT, read as LANGUAGE, is cached under.
+
+It is everything the rendering is a function of: the syntax the text was
+read in, the slant the prose is drawn with, and the text itself.  Two
+docstrings of the same text read as KDoc and as Scheme are two renderings,
+and so is one docstring drawn with `bragi-prose-italic' on and off --
+which is why the option is part of the key rather than a reason to empty
+the cache."
+  (list (or language 'any) bragi-prose-italic text))
+
+(defun bragi--cache-forget (count)
+  "Forget the COUNT oldest renderings in `bragi--cache'.
+
+`bragi--cache-order' is newest first, so the entries that go are at its
+end: they are looked up there and removed from the table, and the list is
+cut where they began, so that the next forget does not walk what is
+already gone.  A key the table no longer holds -- a cache a caller emptied
+under its order -- takes its place in the walk and nothing else; the
+caller that emptied the table is what `bragi--cache-put' answers with the
+order going too."
+  (let* ((size (length bragi--cache-order))
+         (keep (max 0 (- size (min (max count 0) size))))
+         (tail (nthcdr keep bragi--cache-order))
+         (end (and (> keep 0) (nthcdr (1- keep) bragi--cache-order))))
+    (while tail
+      (remhash (car tail) bragi--cache)
+      (setq tail (cdr tail)))
+    (if (null end)
+      (setq bragi--cache-order nil)
+      (setcdr end nil))))
 
 (defun bragi--cache-put (key value)
   "Put an entry in the cache, under KEY, with VALUE as its rendering.
 
-KEY is what the rendering was made from, and VALUE is the string it
-produced.  The oldest eighth of the entries goes at once rather than one at
-a time: the cache is filled by a pass over a whole file, so the choice is
-between one cheap pass over it now and a shift of the queue on every
-entry."
+KEY is what the rendering was made from -- see `bragi--cache-key' -- and
+VALUE is the string it produced.  The oldest eighth of the entries goes at
+once rather than one at a time: the cache is filled by a pass over a whole
+file, so the choice is between one cheap pass over it now and a shift of
+the queue on every entry.  A cache that is still full after that -- one
+whose order no longer describes it -- is emptied whole, order and all, so
+that what is left is a cache again rather than a table that is cleared on
+every entry."
   (when (> bragi-cache-size 0)
     (when (>= (hash-table-count bragi--cache) bragi-cache-size)
-      (let ((drop (max 1 (/ bragi-cache-size 8))))
-        (while (and bragi--cache-order (> drop 0))
-          (remhash (pop bragi--cache-order) bragi--cache)
-          (cl-decf drop)))
-      ;; The order is only a record of what was put in; a cache that was
-      ;; emptied under it, by a caller or by a test, is emptied whole.
+      (bragi--cache-forget (max 1 (/ bragi-cache-size 8)))
       (when (>= (hash-table-count bragi--cache) bragi-cache-size)
-        (clrhash bragi--cache)))
-    (puthash key value bragi--cache)
-    (setq bragi--cache-order (nconc bragi--cache-order (list key)))))
+        (clrhash bragi--cache)
+        (setq bragi--cache-order nil)))
+    (unless (gethash key bragi--cache)
+      (push key bragi--cache-order))
+    (puthash key value bragi--cache)))
 
 (defun bragi--display (text &optional language)
   "Return the display string for TEXT, rendering and caching it once.
 
-LANGUAGE is part of the key: the same text read as KDoc and as Scheme is
-two renderings, not one."
-  (let ((key (cons (or language 'any) text)))
+LANGUAGE is part of the key, and so is `bragi-prose-italic': the same text
+read as KDoc and as Scheme is two renderings, not one, and so is the same
+docstring drawn with the prose sloped and upright.
+
+A rendering that fails is a docstring left as source, and it is reported --
+once, by `bragi--report' -- rather than silently not drawn: a layout that
+cannot be made is a bug in the renderer, and a bug nobody is told about is a
+comment that quietly stops being documentation."
+  (let ((key (bragi--cache-key text language)))
     (or (gethash key bragi--cache)
-        (let ((rendered (ignore-errors (bragi--render-string text language))))
+        (let ((rendered (condition-case error
+                          (bragi--render-string text language)
+                          (error (bragi--report error) nil))))
           (when rendered
             (bragi--cache-put key rendered))
           rendered))))
@@ -343,18 +424,45 @@ two renderings, not one."
       (delete-overlay overlay))))
 
 (defvar-local bragi--reported nil
-              "Whether a failure has been reported in this buffer.
+              "The failures that have been reported in this buffer, by their message.
 
-A reader that fails once fails on every fontification pass of the same
-text, and a message on each of them would be worse than the failure.")
+A reader that fails once fails on every fontification pass over the same
+text, and a message on each of them would be worse than the failure.  A
+failure is reported the first time it is seen and not again; a failure that
+says something else is a failure of its own, and is reported when it
+happens, which is what a buffer whose first comment was bad and whose
+hundredth is a different bug needs.")
 
-(defvar bragi--generation 0
-  "The number the docstrings of the last fontification pass were drawn with.
+(defconst bragi--reported-limit 32
+  "How many distinct failures are remembered in one buffer.
+
+A buffer that fails a hundred different ways is a bug in a reader rather
+than a reason for a table in the buffer to grow without end, so the table
+is emptied when it is full and the next failure starts it again.")
+
+(defun bragi--report (error)
+  "Report ERROR in the echo area, once per buffer and per message.
+
+The text of the message is what is remembered, so that the same failure on
+every pass over the same docstring is one line, and a different failure
+later is a line of its own."
+  (let ((text (error-message-string error)))
+    (unless (hash-table-p bragi--reported)
+      (setq bragi--reported (make-hash-table :test #'equal)))
+    (unless (gethash text bragi--reported)
+      (when (>= (hash-table-count bragi--reported) bragi--reported-limit)
+        (clrhash bragi--reported))
+      (puthash text t bragi--reported)
+      (message "bragi: %s" text))))
+
+(defvar-local bragi--generation 0
+              "The number the docstrings of the last fontification pass were drawn with.
 
 A pass draws the docstrings it finds and then removes the ones left over
 from an earlier pass; an overlay that is drawn again is the same overlay,
 so that a buffer whose text has not changed is not rebuilt every time
-jit-lock asks about a region of it.")
+jit-lock asks about a region of it.  The number is the buffer's own: a pass
+over one buffer says nothing about the overlays of another.")
 
 (defun bragi--clear-stale (beg end)
   "Remove the overlays between BEG and END that this pass did not draw."
@@ -372,30 +480,37 @@ jit-lock asks about a region of it.")
                      (= (overlay-end overlay) end)))
               (overlays-in beg end)))
 
-(defun bragi--draw (beg end &optional comment)
+(defun bragi--draw (beg end &optional comment language)
   "Draw the docstring BEG..END in place, unless point is inside it.
 With COMMENT, BEG..END is an ordinary comment, read with the reader
-`bragi--comment-reader' gives its language."
+`bragi--comment-reader' gives its language.  LANGUAGE is the syntax of the
+buffer, when the caller has already asked what it is: a pass asks once for
+the whole of a region rather than once for every docstring in it, and the
+answer is the same for all of them."
   (unless (or (<= beg (point) end)
               (> (- end beg) bragi-max-size)
               (not (bragi--starts-line-p beg))
               (not (bragi--ends-line-p end)))
-    (let* ((language (bragi--language))
+    (let* ((language (or language (bragi--language)))
            (reader (if comment (bragi--comment-reader language) language))
            ;; A docstring whose text cannot be read is left as source: one
            ;; comment that defeats the reader is no reason to lose the
            ;; rendering of the ones around it, and none at all to lose a
-           ;; fontification pass.
-           (text (ignore-errors
+           ;; fontification pass.  The failure is reported -- once, by
+           ;; `bragi--report' -- rather than swallowed: a reader that cannot
+           ;; read is a bug, and a bug nobody is told about is a rendering
+           ;; that quietly never happens.
+           (text (condition-case error
                    (if comment
-                     (let ((text (bragi--comment-text beg end)))
+                     (let ((text (bragi--comment-text beg end language)))
                        ;; An Emacs comment quotes a symbol the way its
                        ;; docstrings do.
                        (if (eq language 'elisp)
                          (bragi--elisp-to-markdown text)
                          text))
                      (let ((reader (bragi--reader language 'text)))
-                       (when reader (funcall reader beg end)))))))
+                       (when reader (funcall reader beg end))))
+                   (error (bragi--report error) nil))))
       (when (and text (not (string-empty-p (bragi--trim text))))
         (let ((display (bragi--display text reader)))
           (when (and display (not (string-empty-p display)))
@@ -418,7 +533,12 @@ With COMMENT, BEG..END is an ordinary comment, read with the reader
 
 This is what `jit-lock' calls, so it must not signal: an error thrown from
 it would leave the buffer half fontified and report itself on every pass.
-A failure is reported once per buffer and the text is left as source."
+A failure is reported once per message and the text is left as source.
+
+The language of the buffer is asked once, here, and handed to every
+docstring and comment the region holds: a buffer has one syntax, and asking
+which one it is for every docstring of it is work a pass does not need to do
+twice."
   (let ((language (bragi--language)))
     (when language
       (with-silent-modifications
@@ -429,13 +549,10 @@ A failure is reported once per buffer and the text is left as source."
               (let ((reader (bragi--reader language 'ranges)))
                 (when reader
                   (dolist (range (funcall reader beg end))
-                    (bragi--draw (car range) (cdr range))))))
-            (dolist (range (bragi--comment-ranges beg end))
-              (bragi--draw (car range) (cdr range) t)))
-          (error
-            (unless bragi--reported
-              (setq bragi--reported t)
-              (message "bragi: %s" (error-message-string error)))))
+                    (bragi--draw (car range) (cdr range) nil language)))))
+            (dolist (range (bragi--comment-ranges beg end language))
+              (bragi--draw (car range) (cdr range) t language)))
+          (error (bragi--report error)))
         ;; A comment edited back to `/*', or a string edited out of the body
         ;; of a definition, is no docstring any more: what this pass did not
         ;; draw is what no longer belongs to the buffer.
@@ -474,6 +591,49 @@ A failure is reported once per buffer and the text is left as source."
             (and range (cons (copy-marker (car range))
                              (copy-marker (cdr range) t)))))))
 
+;; ====== Drawing the whole thing again ======
+(defun bragi-refresh ()
+  "Draw every docstring again, in every buffer `bragi-mode' is on in.
+
+A rendering is kept by everything it was made from -- the syntax, the text,
+and the slant the prose is drawn with -- so a reader who changes one of the
+variables that decides what is drawn is asking for renderings that were made
+before the change to be forgotten, and for the buffers that hold them to be
+fontified again.  `bragi-prose-italic' does this by itself when it is set;
+this is the same command for a reader who wants it done by hand, or for one
+who has been adding to the cache from a Lisp form of their own.
+
+A face a reader changed with `M-x customize-face' needs none of it: the face
+of a run is resolved when the text is drawn on the screen, not when the
+rendering is made."
+  (interactive)
+  (clrhash bragi--cache)
+  (setq bragi--cache-order nil)
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (bound-and-true-p bragi-mode)
+        (save-restriction
+          (widen)
+          (bragi--clear (point-min) (point-max)))
+        (setq bragi--open nil)
+        (font-lock-flush)))))
+
+(defun bragi--italic-set (_symbol new-value operation &rest _)
+  "Draw the prose of a rendered docstring again when NEW-VALUE changes it.
+
+This is the watcher on `bragi-prose-italic', and the first argument is the
+variable it was put on, which is not read here.  OPERATION is what is being
+done to the variable: only `set' redraws, because a `let' is a binding
+rather than a change to what the option says, and a reader who binds it is
+asking what the option does, which the drawing of that binding answers.  The
+watch function is called before the value is installed, so the drawing is
+done under the value it is about to be."
+  (when (eq operation 'set)
+    (let ((bragi-prose-italic new-value))
+      (bragi-refresh))))
+
+(add-variable-watcher 'bragi-prose-italic #'bragi--italic-set)
+
 ;; ====== The mode ======
 ;;
 
@@ -506,12 +666,15 @@ directive it is.
 What is read is `bragi-languages' and, for comments, `bragi-comments'
 and `bragi-comment-languages'; the faces are the `bragi-*' ones, and the
 size and cache are the two customizations above.  What point is on shows its
-source, so editing never sees the rendering.
+source, so editing never sees the rendering.  The prose is italic unless
+`bragi-prose-italic' says otherwise, and `M-x bragi-refresh' draws every
+buffer again after a change a reader made to what is drawn.
 
 The modes it turns itself on in are `bragi-mode-hooks': add a major mode's
 hook to that list to have it read there, or turn it on in one buffer with
 `M-x bragi-mode'.  `M-x customize-group' on `bragi' gathers the three
 groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
+
   :lighter nil
   (if bragi-mode
     (progn
@@ -521,7 +684,13 @@ groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
     (jit-lock-unregister #'bragi--fontify)
     (remove-hook 'post-command-hook #'bragi--follow t)
     (bragi--clear (point-min) (point-max))
-    (setq bragi--open nil)))
+    ;; The markers of the docstring whose source was showing are detached:
+    ;; a buffer turned off and on again starts with nothing open.
+    (when bragi--open
+      (set-marker (car bragi--open) nil)
+      (set-marker (cdr bragi--open) nil))
+    (setq bragi--open nil
+          bragi--reported nil)))
 
 (defun bragi--enable ()
   "Turn on `bragi-mode' in this buffer."

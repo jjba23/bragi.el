@@ -61,8 +61,18 @@ flowchart TD
 
 The pass cannot end a fontification: a docstring whose text cannot be read is
 left as source and the ones around it are drawn, and an error thrown out of
-the pass is reported once per buffer rather than on every pass over the same
-text.  `bragi--reported` is the flag that remembers it.
+the pass is reported -- once per message, so that the same failure on every
+pass over the same docstring is one line and a failure that says something
+else is a line of its own.  `bragi--report` is what says it, and
+`bragi--reported` is the buffer-local table of what has been said.
+
+The language of the buffer is asked once, at the top of the pass, and handed
+to every docstring and comment the region holds: a buffer has one syntax, so
+asking `bragi--language` -- a walk of the major modes this package knows --
+once per docstring would be the same answer arrived at a thousand times.
+`bragi--draw`, `bragi--comment-ranges` and `bragi--comment-text` take it as
+an optional argument, and work it out themselves for a caller that has not
+asked.
 
 ## One docstring, from source to overlay
 
@@ -87,13 +97,13 @@ sequenceDiagram
     R-->>B: the docstring, without its syntax
     B->>N: text, language
     N-->>B: Markdown
-    B->>C: lookup (language . text)
+    B->>C: lookup (language slant . text)
     alt the text was read before
         C-->>B: the display string it kept
     else the text is new
         B->>M: gfm-view-mode, font-lock, bragi--restyle
         M-->>B: a propertized string
-        B->>C: put (language . text)
+        B->>C: put (language slant . text)
     end
     B->>O: display, bragi-generation
     Note over O: point inside it shows the source
@@ -101,10 +111,15 @@ sequenceDiagram
 
 ## The cache: one layout per text
 
-The rendering is a pure function of the text and the language it was read in,
-so the cache is keyed by exactly that: `(language . text)`.  Ten Python
-functions documented the same way render once, and a file whose comments did
-not change costs a lookup per docstring on every pass.
+The rendering is a pure function of the text, the language it was read in,
+and the slant the prose is drawn with, so the cache is keyed by exactly that:
+`(language bragi-prose-italic . text)`.  Ten Python functions documented the
+same way render once, and a file whose comments did not change costs a lookup
+per docstring on every pass.  The slant is part of the key rather than a
+reason to empty the cache, so a `let` binding of `bragi-prose-italic` -- which
+draws with the value it binds and moves nothing -- leaves a rendering of its
+own behind rather than a rendering that would be handed to a pass that draws
+sloped.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"darkMode": true, "fontFamily": "monospace", "fontSize": "13px", "background": "#0d1117", "mainBkg": "#0d1117", "primaryColor": "#161b22", "primaryTextColor": "#c9d1d9", "primaryBorderColor": "#30363d", "secondaryColor": "#0d1117", "tertiaryColor": "#0d1117", "lineColor": "#8b949e", "textColor": "#c9d1d9", "edgeLabelBackground": "#0d1117", "clusterBkg": "#0d1117", "clusterBorder": "#30363d"}, "flowchart": {"wrappingWidth": 380, "nodeSpacing": 18, "rankSpacing": 26}}}%%
@@ -116,7 +131,7 @@ flowchart LR
     classDef skip fill:#1a0b0b,stroke:#f85149,stroke-width:2px,color:#ffa198
 
     subgraph canvas ["[ bragi :: the cache ]"]
-        K["(language . text)"] --> H{"in the cache?"}
+        K["(language slant . text)"] --> H{"in the cache?"}
         H -- yes --> R["the string it kept"]
         H -- no --> P["bragi--render-string"]
         P --> F{"the cache is full?"}
@@ -137,9 +152,11 @@ flowchart LR
 The cache has a size -- `bragi-cache-size`, 512 by default -- so it must
 forget, and forgetting the oldest eighth at once is what keeps a pass over a
 file with more docstrings than the cache holds from shifting a queue entry by
-entry.  A docstring larger than `bragi-max-size` (20000 characters) is never
-read at all: a documentation comment is not a place where a layout pass should
-be allowed to take a noticeable amount of time.
+entry.  The newest key is pushed to the front of the order, which is constant
+time -- what a put has to be -- and the ones that go are the ones at the back.
+A docstring larger than `bragi-max-size` (20000 characters) is never read at
+all: a documentation comment is not a place where a layout pass should be
+allowed to take a noticeable amount of time.
 
 ## Drawing again, and drawing nothing
 
@@ -174,6 +191,16 @@ asks `bragi--range-at-point` what docstring point is in, removes that
 overlay, and draws the one it left.  `bragi--open` holds the two markers of
 the range it is showing, so the answer is the same across the commands inside
 a docstring.
+
+A rendering is kept with the faces it was made with, so a change to what is
+drawn -- the slant of the prose, `bragi-prose-italic` -- is a change to every
+rendering already in the cache.  `bragi-refresh` is that answer: it empties
+the cache, removes the overlays it can find in every buffer the mode is on
+in, and asks font-lock for the buffers again.  Nothing less would do, since a
+pass over an unchanged buffer is a lookup that would otherwise hand back the
+rendering made before the change.  A face a reader changed is the exception:
+the face of a run is resolved when the text is drawn on the screen, so
+`M-x customize-face` needs no refresh at all.
 
 ## What a pass costs
 

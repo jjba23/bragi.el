@@ -25,7 +25,8 @@ and saving never writes it.
 
 - prose in the sans-serif family and in italic -- a docstring is a
   quotation of the code, not a remark on it -- with headings, code and
-  emphasis upright in colours of their own;
+  emphasis upright in colours of their own, and one variable,
+  ~bragi-prose-italic~, that draws the prose and its emphasis upright instead;
 - a Javadoc/KDoc comment loses its ~/**~, ~ * ~ gutter and ~*/~; its HTML is
   read as HTML, ~{@code x}~ and ~{@link Target label}~ become code, and
   ~@param~ / ~@return~ / ~@throws~ blocks become the sections an IDE puts
@@ -103,13 +104,20 @@ Nix, shell and Dockerfile appear, since a file of theirs holds comments and
 no docstring); where it is turned on by ~bragi-mode-hooks~ (the major modes
 the mode enables itself in); how it looks by the ~bragi-*~ faces, which
 inherit the fonts and colours of the theme, so ~M-x customize-face~ is enough
-to change one; what it costs by ~bragi-max-size~ (a larger docstring is left
-as source) and ~bragi-cache-size~.
+to change one, and by ~bragi-prose-italic~ (whether the prose is drawn in
+italics, which it is until a reader says otherwise); what it costs by
+~bragi-max-size~ (a larger docstring is left as source) and
+~bragi-cache-size~.  ~M-x bragi-refresh~ draws every buffer again after a
+change a reader made to what is drawn, which a change of ~bragi-prose-italic~
+does by itself.
 
 The customizations and the faces are three groups under one,
 so ~M-x customize-group RET bragi RET~ shows what a reader can change rather
 than a flat list of everything: ~bragi-reading~ is what is read and what it
-costs, ~bragi-modes~ is where it is on, and ~bragi-faces~ is how it looks.
+costs, ~bragi-modes~ is where it is on, and ~bragi-faces~ is how it looks
+(the six faces a rendered docstring is drawn with, the option that says
+whether the prose leans, and the two upright faces it is drawn with when the
+prose does not lean).
 The mode it turns itself on in is a list like any other, and a major mode it
 has never heard of is turned on with the one line every entry in that list
 is, ~(add-hook 'my-mode-hook #'bragi-mode)~.  [[file:doc/customizing.md][Customizing]] is the guide to all
@@ -156,13 +164,15 @@ read the same in a light theme and in a dark one.
 * How it works
 
 The rendering is a pure function of the docstring's text, cached by that
-text and the language it was read in, so a comment that has not changed is
-laid out once however often jit-lock asks about it. Only the docstrings in
-the region being fontified are looked at, point shows the source of the
-docstring it is in, a comment edited out of being documentation loses its
-rendering with it, and a rendering that fails leaves the source alone
-rather than half a document. Nothing is ever written to the buffer: what
-is shown is an overlay.
+text and by everything else it was made from -- the language it was read
+in, and whether the prose is drawn with a slope -- so a comment that has
+not changed is laid out once however often jit-lock asks about it. Only the
+docstrings in the region being fontified are looked at, point shows the
+source of the docstring it is in, a comment edited out of being
+documentation loses its rendering with it, and a rendering that fails
+leaves the source alone rather than half a document -- and says so once,
+rather than on every pass over the same text. Nothing is ever written to
+the buffer: what is shown is an overlay.
 
 A docstring is read the way it is written: a Python one is taken from the
 string that opens a module, a function or a class -- never from a string
@@ -190,7 +200,7 @@ procedure with a docstring and the file is read as the program it is:
 
 #+begin_src sh
 maak            # the whole gate: clean, byte-compile, test, lint
-maak test       # the 108 ERT tests
+maak test       # the 116 ERT tests
 maak test -- python   # only the tests of the Python reader
 maak compile    # byte-compile the ten files, in the order they load
 maak lint       # checkdoc, package-lint and sift, as an archive runs them

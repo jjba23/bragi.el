@@ -109,9 +109,13 @@ read on every fontification pass."
   "Return non-nil when LINE is a Markdown heading."
   (string-match-p "\\`#\\{1,6\\} " line))
 
-(defun bragi--comment-text (beg end)
-  "Return the text of the ordinary comment BEG..END, without its marks."
-  (let* ((language (bragi--language))
+(defun bragi--comment-text (beg end &optional language)
+  "Return the text of the ordinary comment BEG..END, without its marks.
+
+LANGUAGE is the syntax the comment is written in, when the caller has
+already asked what it is -- a fontification pass asks once for the whole of
+a region -- and is worked out from the buffer when it is not given."
+  (let* ((language (or language (bragi--language)))
          (syntax (alist-get language bragi--comment-syntax))
          (line (plist-get syntax :line))
          (raw (buffer-substring-no-properties beg end)))
@@ -204,14 +208,17 @@ syntax-table questions its caller has already asked."
       (and node (string-match-p "comment" (treesit-node-type node))))
     t))
 
-(defun bragi--comment-ranges (beg end)
+(defun bragi--comment-ranges (beg end &optional language)
   "Return the ordinary comment runs between BEG and END, one range each.
 
 A run is a line comment, or the line comments written one after another
 at the start of their lines: replacing them one by one would lose the
 paragraph they make together.  A comment that follows code, and a
-documentation comment, are not runs here."
-  (let* ((language (bragi--language))
+documentation comment, are not runs here.
+
+LANGUAGE is the syntax of the buffer, when the caller has already asked what
+it is; a fontification pass asks once for the whole of a region."
+  (let* ((language (or language (bragi--language)))
          (syntax (alist-get language bragi--comment-syntax)))
     (when (and syntax bragi-comments
                (memq language bragi-comment-languages))
