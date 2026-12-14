@@ -37,8 +37,10 @@
   '((jvm :line "//" :open "/*" :close "*/" :documented t)
     (rust :line "//" :open "/*" :close "*/" :documented t)
     (javascript :line "//" :open "/*" :close "*/" :documented t)
+    (haskell :line "--" :open "{-" :close "-}" :documented t)
     (nix :line "#" :open "/*" :close "*/")
     (scheme :line ";" :open "#|" :close "|#")
+    (common-lisp :line ";" :open "#|" :close "|#")
     (python :line "#")
     (elixir :line "#")
     (shell :line "#")
@@ -49,22 +51,49 @@
 
 The `:line' key is the mark of a line comment, and `:open' and `:close' the
 delimiters of a block one, for the languages that have them.  The
-`:documented' key says a language writes documentation comments with an
-extra `/' or `*' -- `///', `//!', `/**', `/*!' -- which the docstring
-readers draw and this file leaves alone: a Nix `/* ... */' is a comment like
-any other, because no reader of this package reads a Nix docstring.")
+`:documented' key says a language writes documentation comments with
+something more -- a third `/', a `|' or a `^' after the marker, a `*' after
+the block opener -- which the docstring readers draw and this file leaves
+alone: a Nix `/* ... */' is a comment like any other, because no reader of
+this package reads a Nix docstring.")
+
+(defun bragi--haddock-run-p (start)
+  "Return non-nil when START is a `--' line inside a Haddock run.
+
+Haddock marks the first line of a doc comment and leaves the lines under it
+bare: `-- | The first line.' is the documentation, and `--' and `-- the
+rest of it' are the same comment.  The reader that draws a doc comment
+takes the whole run, so the comment reader must not take the lines under it
+for prose of their own."
+  (save-excursion
+    (goto-char start)
+    (let ((found nil)
+          (walking t))
+      (while (and walking (zerop (forward-line -1)))
+        (if (looking-at "[ \t]*--")
+          (setq found (looking-at "[ \t]*--[ \t]*[|^]"))
+          (setq walking nil)))
+      found)))
 
 (defun bragi--documentation-comment-p (start marker)
   "Return non-nil when the comment at START is documentation.
+
 MARKER is the delimiter it begins with: `//' begins one when what follows
 is another slash (but not a fourth, which is a plain comment) or a bang,
-and `/*' when what follows is a star or a bang."
+`/*' when what follows is a star or a bang, and Haskell's `--' or `{-' when
+what follows is the `|' or `^' Haddock documents with -- or, for a `--'
+line, when the run it belongs to began with one."
   (let ((next (char-after (+ start (length marker)))))
     (pcase marker
            ("//" (if (eql next ?/)
                    (not (eql (char-after (+ start 3)) ?/))
                    (eql next ?!)))
            ("/*" (memq next '(?* ?!)))
+           ((or "--" "{-")
+            (or (memq next '(?| ?^))
+                (and (eql next ?\s)
+                     (memq (char-after (+ start (length marker) 1)) '(?| ?^)))
+                (and (string= marker "--") (bragi--haddock-run-p start))))
            (_ nil))))
 
 (defun bragi--comment-line (line language)
@@ -78,7 +107,7 @@ read on every fontification pass."
   (let* ((start (if (string-match "[^ \t]" line) (match-beginning 0) (length line)))
          (size (length line)))
     (cond
-      ((memq language '(scheme elisp))
+      ((memq language '(scheme elisp common-lisp))
        (let ((index start))
          (while (and (< index size) (eql (aref line index) ?\;))
            (cl-incf index))
@@ -88,9 +117,12 @@ read on every fontification pass."
              (while (and (< index size) (memq (aref line index) '(?\s ?\t)))
                (cl-incf index))
              (cons marks (substring line index))))))
-      ;; A JVM or Rust comment loses its `//' and the one space after it.
-      ((and (<= (+ start 2) size)
-            (string= (substring line start (+ start 2)) "//"))
+      ;; A JVM or Rust comment loses its `//' and the one space after it, and
+      ;; a Haskell one its `--'.
+      ((and (memq language '(jvm rust javascript haskell))
+            (<= (+ start 2) size)
+            (string= (substring line start (+ start 2))
+                     (if (eq language 'haskell) "--" "//")))
        (let ((index (+ start 2)))
          (when (and (< index size) (eql (aref line index) ?\s))
            (cl-incf index))
@@ -128,7 +160,7 @@ a region -- and is worked out from the buffer when it is not given."
              ;; section heading with it too.  The heading is the first line
              ;; of a run only when the run goes on with prose: `;;;' alone
              ;; is the title of a block, and `;;;' on every line is a header.
-             (levels (and (memq language '(scheme elisp)) marks))
+             (levels (and (memq language '(scheme elisp common-lisp)) marks))
              (headings (and levels
                             (>= (car levels) 3)
                             (or (= 1 (length levels))
@@ -162,11 +194,12 @@ a region -- and is worked out from the buffer when it is not given."
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
 A JVM, Rust or JavaScript comment is read the way that language's
-documentation is, and a Scheme, Emacs Lisp, Python, Elixir, YAML, Nix, Shell
-or Dockerfile one as plain prose, where Texinfo's `@' and JSDoc's `@param'
-are ordinary characters."
+documentation is, and a Scheme, Common Lisp, Emacs Lisp, Python, Elixir,
+Haskell, YAML, Nix, Shell or Dockerfile one as plain prose, where Texinfo's
+`@' and JSDoc's `@param' are ordinary characters."
   (if (memq language
-            '(scheme elisp python elixir javascript yaml nix shell dockerfile))
+            '(scheme common-lisp elisp python elixir javascript haskell
+                     yaml nix shell dockerfile))
     'comment
     language))
 

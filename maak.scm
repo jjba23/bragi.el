@@ -47,6 +47,8 @@
     "bragi-rust.el"
     "bragi-jsdoc.el"
     "bragi-elixir.el"
+    "bragi-common-lisp.el"
+    "bragi-haskell.el"
     "bragi-elisp.el"
     "bragi-python-doc.el"
     "bragi-python.el"

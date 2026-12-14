@@ -77,18 +77,21 @@ does not fit and looks up the rest."
   :type 'natnum
   :group 'bragi-reading)
 
-(defcustom bragi-languages '(jvm scheme rust javascript elixir elisp python)
+(defcustom bragi-languages
+  '(jvm scheme rust javascript elixir common-lisp haskell elisp python)
   "The docstring syntaxes this renders.
 `jvm' is Java and Kotlin, `scheme' is Scheme and Guile, `rust' is Rust,
-`javascript' is JavaScript and TypeScript, `elixir' is Elixir, `elisp' is
-Emacs Lisp, and `python' is Python.  A language left out is left as source,
-with its comments still read when `bragi-comments' says so.
+`javascript' is JavaScript and TypeScript, `elixir' is Elixir,
+`common-lisp' is Common Lisp, `haskell' is Haskell, `elisp' is Emacs Lisp,
+and `python' is Python.  A language left out is left as source, with its
+comments still read when `bragi-comments' says so.
 
 A language that writes no docstring is not here: YAML, Nix, a shell script
 and a Dockerfile write comments and nothing else, and are read through
 `bragi-comment-languages'."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
-              (const elixir) (const elisp) (const python))
+              (const elixir) (const common-lisp) (const haskell)
+              (const elisp) (const python))
   :group 'bragi-reading)
 
 (defcustom bragi-comments t
@@ -104,7 +107,8 @@ documentation comment, which the docstring readers draw."
   :group 'bragi-reading)
 
 (defcustom bragi-comment-languages
-  '(jvm scheme rust javascript elixir yaml nix shell dockerfile elisp python)
+  '(jvm scheme rust javascript elixir common-lisp haskell yaml nix shell
+        dockerfile elisp python)
   "The languages whose ordinary comments are rendered.
 Only read when `bragi-comments' is non-nil; a language left out
 keeps its comments as source.  `yaml', `nix', `shell' and `dockerfile' are
@@ -112,8 +116,9 @@ here alone: a file of theirs holds comments and no docstring, so a `#' run
 in one is read as the prose it is, with the same layout a Python or Emacs
 Lisp comment gets."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
-              (const elixir) (const yaml) (const nix) (const shell)
-              (const dockerfile) (const elisp) (const python))
+              (const elixir) (const common-lisp) (const haskell)
+              (const yaml) (const nix) (const shell) (const dockerfile)
+              (const elisp) (const python))
   :group 'bragi-reading)
 
 (defconst bragi-signature-width 80
@@ -493,8 +498,9 @@ is left as it was written, because its blank lines are the code."
 It is `jvm' for Java and Kotlin, `scheme' for Scheme and Guile, `rust' for
 Rust, `javascript' for JavaScript and TypeScript, `yaml' for YAML, `nix'
 for Nix, `shell' for shell scripts, `dockerfile' for a Dockerfile, `elixir'
-for Elixir, `elisp' for Emacs Lisp, and `python' for Python.  A buffer that
-writes no docstring -- JSON, which `js-mode' also turns on -- has none."
+for Elixir, `common-lisp' for Common Lisp, `haskell' for Haskell, `elisp'
+for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
+-- JSON, which `js-mode' also turns on -- has none."
   (cond ((derived-mode-p 'js-json-mode 'json-mode 'json-ts-mode)
          nil)
         ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
@@ -520,7 +526,15 @@ writes no docstring -- JSON, which `js-mode' also turns on -- has none."
          'elixir)
         ((derived-mode-p 'emacs-lisp-mode 'lisp-interaction-mode
                          'emacs-lisp-ts-mode)
-         'elisp)))
+         'elisp)
+        ;; `lisp-mode' is Common Lisp, and `emacs-lisp-mode' derives from
+        ;; `lisp-data-mode' rather than from it, so the two do not shadow
+        ;; each other; the elisp clause is above for a mode of another
+        ;; package that derives from it.
+        ((derived-mode-p 'lisp-mode)
+         'common-lisp)
+        ((derived-mode-p 'haskell-mode 'haskell-ts-mode)
+         'haskell)))
 
 (defun bragi--starts-line-p (position)
   "Return non-nil when POSITION is the first non-blank thing on its line."

@@ -134,6 +134,8 @@
 (require 'bragi-rust)
 (require 'bragi-jsdoc)
 (require 'bragi-elixir)
+(require 'bragi-common-lisp)
+(require 'bragi-haskell)
 (require 'bragi-elisp)
 (require 'bragi-python-doc)
 (require 'bragi-python)
@@ -149,6 +151,10 @@
     (javascript bragi--javascript-ranges bragi--jsdoc-text
                 bragi--jsdoc-to-markdown)
     (elixir bragi--elixir-ranges bragi--elixir-text bragi--elixir-to-markdown)
+    (common-lisp bragi--common-lisp-ranges bragi--common-lisp-text
+                 bragi--common-lisp-to-markdown)
+    (haskell bragi--haskell-ranges bragi--haskell-text
+             bragi--haskell-to-markdown)
     (python bragi--python-ranges bragi--python-text bragi--python-to-markdown)
     (elisp bragi--elisp-ranges bragi--elisp-text bragi--elisp-to-markdown))
   "How the docstrings of each language are found, read and laid out.
@@ -173,17 +179,19 @@ PART is `ranges', `text' or `markdown'."
 (defun bragi--normalize (text &optional language)
   "Return TEXT as the Markdown a rendered docstring reads.
 
-LANGUAGE, `jvm', `scheme', `rust', `javascript', `elixir', `elisp' or
-`python', is the syntax the buffer writes docstrings in (see
-`bragi--language').  With it, a Javadoc or KDoc comment is read as one
-however little syntax it uses -- a KDoc of nothing but Markdown still has
-its `[references]' read as code -- a Scheme docstring is read as Texinfo
+LANGUAGE, `jvm', `scheme', `rust', `javascript', `elixir', `common-lisp',
+`haskell', `elisp' or `python', is the syntax the buffer writes docstrings
+in (see `bragi--language').  With it, a Javadoc or KDoc comment is read as
+one however little syntax it uses -- a KDoc of nothing but Markdown still
+has its `[references]' read as code -- a Scheme docstring is read as Texinfo
 only when it is written as Texinfo, a Rust one is read as Markdown, with
 the lines rustdoc compiles without showing and the links it resolves read
 the way it reads them, a JavaScript or TypeScript one has its
 `@param {Type} name' tags read as the sections an IDE shows, an Elixir one
-is Markdown as ExDoc reads it, and a Python one has its field lists and
-its sections read as the headings and bullets an IDE shows.
+is Markdown as ExDoc reads it, a Common Lisp one is the prose the standard
+says it is, a Haskell one is the Haddock markup read as Markdown, and a
+Python one has its field lists and its sections read as the headings and
+bullets an IDE shows.
 With no LANGUAGE the text itself decides, and anything else passes
 through.  The entities a server escaped are turned back into characters
 last, after the markup around them has been read, so that `&lt;T&gt;' is
@@ -194,7 +202,8 @@ a type and not a tag."
          ;; or Javadoc: a Javadoc comment has had its HTML read already, and
          ;; `@param' in a Python or Emacs Lisp docstring is an ordinary word.
          (own-markup (memq language
-                           '(jvm rust javascript elixir comment elisp python)))
+                           '(jvm rust javascript elixir common-lisp haskell
+                                 comment elisp python)))
          (texinfo (and (not own-markup) (bragi--texinfo-p text)))
          ;; A docstring is written in one syntax or the other, so the text
          ;; has to be asked whether it is Texinfo before it is asked whether
@@ -213,8 +222,8 @@ a type and not a tag."
                 ;; of languages whose code is already laid out is shorter than
                 ;; the one above by `jvm', on purpose.
                 (if (and (not (memq language
-                                    '(rust javascript elixir comment
-                                           elisp python)))
+                                    '(rust javascript elixir common-lisp
+                                           haskell comment elisp python)))
                          (or texinfo javadoc (string-match-p "^[ \t]*```" text)))
                   (bragi--break-code markdown)
                   markdown))))
@@ -715,7 +724,8 @@ groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
                    yaml-mode-hook yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook
                    sh-mode-hook bash-ts-mode-hook dockerfile-mode-hook
                    dockerfile-ts-mode-hook python-mode-hook python-ts-mode-hook
-                   elixir-mode-hook elixir-ts-mode-hook
+                   elixir-mode-hook elixir-ts-mode-hook lisp-mode-hook
+                   haskell-mode-hook haskell-ts-mode-hook
                    emacs-lisp-mode-hook lisp-interaction-mode-hook
                    emacs-lisp-ts-mode-hook)
   "The mode hooks `bragi-mode' turns itself on in.

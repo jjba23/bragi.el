@@ -89,6 +89,26 @@ these tests rather than answering the question an Emacs asks before it
 installs one."
   (bragi-test--grammar-ready-p 'elixir-ts-mode 'elixir))
 
+;; `haskell-mode' is not part of Emacs, and the package that provides it is
+;; not installed everywhere.  The tests that open a Haskell buffer define a
+;; mode of that name, with the syntax the language has, so that they read
+;; Haskell rather than a buffer whose `--' is an operator: the reader finds
+;; comments through the syntax table, and a table without one would say
+;; nothing at all.
+(defconst bragi-test--haskell-syntax-table
+  (let ((table (make-syntax-table prog-mode-syntax-table)))
+    (modify-syntax-entry ?- ". 12b" table)
+    (modify-syntax-entry ?\n "> b" table)
+    (modify-syntax-entry ?{ ". 14" table)
+    (modify-syntax-entry ?} ". 24" table)
+    table)
+  "The syntax Haskell has: `--' comments, `{- -}' blocks and strings.")
+
+(unless (fboundp 'haskell-mode)
+  (define-derived-mode haskell-mode prog-mode "Haskell"
+    "A stand-in for the `haskell-mode' package, for the tests."
+    (set-syntax-table bragi-test--haskell-syntax-table)))
+
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
   (length (cl-remove-if-not (lambda (overlay) (overlay-get overlay 'bragi))
@@ -1457,6 +1477,168 @@ nobody reads the file they drift in."
                              (bragi--comment-text (car range) (cdr range) 'elixir))
                            (bragi--comment-ranges (point-min) (point-max) 'elixir))
                    '("The skald at the door.\n\nOne verse per guest.")))))
+
+;; ====== Common Lisp ======
+
+(ert-deftest bragi/a-common-lisp-definition-carries-its-docstring ()
+  "Every form of the standard that documents itself is read where it says."
+  (with-temp-buffer
+    (lisp-mode)
+    (insert (concat "(defun greet (name)\n  \"Say one verse to NAME.\"\n  name)\n\n"
+                    "(defvar *hall* \"Valhöll\"\n"
+                    "  \"The hall the verses are said in.\")\n\n"
+                    "(defstruct greeter\n  \"A skald at the door.\"\n  (name \"\"))\n\n"
+                    "(define-modify-macro incf-hall (&optional delta) +\n"
+                    "  \"Raise the hall by DELTA.\")\n"))
+    (should (equal (mapcar (lambda (range)
+                             (bragi--common-lisp-text (car range) (cdr range)))
+                           (bragi--common-lisp-ranges (point-min) (point-max)))
+                   '("Say one verse to NAME."
+                     "The hall the verses are said in.)"
+                     "A skald at the door."
+                     "Raise the hall by DELTA.)")))))
+
+(ert-deftest bragi/a-common-lisp-value-is-not-a-docstring ()
+  "A string a form gives a value is a value, and a body is not a docstring."
+  (with-temp-buffer
+    (lisp-mode)
+    (insert (concat "(defvar *x* \"a value\")\n\n"
+                    "(defparameter *y* 1)\n\n"
+                    "(defun f (x) (list x \"not a docstring\"))\n\n"
+                    "(defstruct point x y)\n\n"
+                    "(defsetf access-fn update-fn)\n"))
+    (should-not (bragi--common-lisp-ranges (point-min) (point-max)))))
+
+(ert-deftest bragi/a-common-lisp-option-is-a-docstring-too ()
+  "A class, a condition and a package document themselves with an option."
+  (with-temp-buffer
+    (lisp-mode)
+    (insert (concat "(defclass guest ()\n  ((name :initarg :name))\n"
+                    "  (:documentation \"A guest the skald greets.\")\n  )\n\n"
+                    "(defpackage :greeter\n"
+                    "  (:documentation \"The skald's own package.\")\n  )\n"))
+    (should (equal (mapcar (lambda (range)
+                             (bragi--common-lisp-text (car range) (cdr range)))
+                           (bragi--common-lisp-ranges (point-min) (point-max)))
+                   '("A guest the skald greets." "The skald's own package.")))))
+
+(ert-deftest bragi/a-common-lisp-comment-is-prose ()
+  "A `;' run is prose, `;;;' is the heading it writes, and `#| |#' a block."
+  (with-temp-buffer
+    (lisp-mode)
+    (insert (concat ";;; The verse\n;;\n;; One verse per guest.\n\n"
+                    "#| A block, which is prose too. |#\n\ndefun f ()\n  nil)\n"))
+    (should (equal (mapcar (lambda (range)
+                             (bragi--comment-text (car range) (cdr range)
+                                                  'common-lisp))
+                           (bragi--comment-ranges (point-min) (point-max)
+                                                  'common-lisp))
+                   '("### The verse\n\nOne verse per guest."
+                     "A block, which is prose too.")))))
+
+(ert-deftest bragi/the-mode-follows-common-lisp ()
+  (with-temp-buffer
+    (lisp-mode)
+    (should (eq (bragi--language) 'common-lisp))
+    (should bragi-mode)))
+
+(ert-deftest bragi/a-common-lisp-docstring-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (lisp-mode)
+    (insert "(defun greet (name)\n  \"Say one verse.\"\n  name)\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Say one verse" display))
+      (should-not (string-match-p "\"" display)))))
+
+;; ====== Haskell ======
+
+(ert-deftest bragi/a-haddock-comment-is-found ()
+  "The two line markers and the two block ones are read where Haddock puts them."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert (concat "-- | Say one verse.\n--\n-- More of it.\n\ngreet = 1\n\n"
+                    "seed = 2\n-- ^ The seed, documented below it.\n\n"
+                    "{-| A block. -}\nhall = 3\n"))
+    (should (equal (mapcar (lambda (range)
+                             (bragi--haskell-text (car range) (cdr range)))
+                           (bragi--haskell-ranges (point-min) (point-max)))
+                   '("Say one verse.\n\nMore of it."
+                     "The seed, documented below it."
+                     "A block.")))))
+
+(ert-deftest bragi/a-haddock-run-stops-at-another-marker ()
+  "A `-- |' line begins a docstring of its own rather than continuing one."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "-- | First.\n--\n-- more.\n-- | Second.\n")
+    (should (equal (mapcar (lambda (range)
+                             (bragi--haskell-text (car range) (cdr range)))
+                           (bragi--haskell-ranges (point-min) (point-max)))
+                   '("First.\n\nmore." "Second.")))))
+
+(ert-deftest bragi/haddock-markup-is-read-as-markdown ()
+  "`@code@' and `'identifier'' are code, and an example is fenced as Haskell."
+  (should (equal (bragi--haskell-to-markdown "The 'greet' key, @C-c g@.")
+                 "The `greet` key, `C-c g`."))
+  (should (equal (bragi--haskell-to-markdown "A \"string\" literal.")
+                 "A `\"string\"` literal."))
+  ;; An apostrophe in a word is not the start of a quoted identifier.
+  (should (equal (bragi--haskell-to-markdown "The hall's key is 'greet'.")
+                 "The hall's key is `greet`."))
+  (let ((markdown (bragi--haskell-to-markdown ">>> greet \"Bragi\"\n\"Hail!\"\n")))
+    (should (string-match-p "^```haskell$" markdown))
+    (should (string-match-p "greet \"Bragi\"" markdown))
+    (should (= 2 (bragi-test--occurrences "```" markdown))))
+  (let ((markdown (bragi--haskell-to-markdown "> f x = x\n> g = f\n")))
+    (should (string-match-p "^```haskell$" markdown))
+    (should (string-match-p "g = f" markdown))
+    (should (= 2 (bragi-test--occurrences "```" markdown)))))
+
+(ert-deftest bragi/a-haskell-comment-is-prose ()
+  "A `--' comment that documents nothing, and a `{- -}' block, are prose."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert (concat "-- A note about the module.\n"
+                    "{- A block, which nests {- like this -} and ends. -}\n\n"
+                    "f = 1\n"))
+    (should (equal (mapcar (lambda (range)
+                             (bragi--comment-text (car range) (cdr range) 'haskell))
+                           (bragi--comment-ranges (point-min) (point-max) 'haskell))
+                   '("A note about the module."
+                     "A block, which nests {- like this -} and ends.")))))
+
+(ert-deftest bragi/the-mode-follows-haskell ()
+  (with-temp-buffer
+    (haskell-mode)
+    (should (eq (bragi--language) 'haskell))
+    (should bragi-mode)))
+
+(ert-deftest bragi/a-haddock-comment-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (haskell-mode)
+    (insert (concat "-- | Say one verse.\n--\n-- The 'greet' one.\n"
+                    "greet :: Text\ngreet = \"Hail\"\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Say one verse" display))
+      (should-not (string-match-p "^-\\{2\\}" display))
+      (should (eq (get-text-property (string-match "Say" display) 'face display)
+                  'bragi-prose)))))
 
 ;; ====== The languages that write comments and nothing else ======
 ;;

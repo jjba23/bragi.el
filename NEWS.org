@@ -5,6 +5,53 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.9.0 (2026-12-14)
+
+*** Added
+
+- *Common Lisp docstrings and comments are read.* A Common Lisp definition
+  documents itself with a string in a place the standard fixes, and the place
+  is not the same for every form: `defun`, `defmacro`, `defgeneric`,
+  `defmethod`, `deftype`, `define-compiler-macro`, `define-setf-expander` and
+  `defsetf` write it fourth, `defvar`, `defparameter` and `defconstant`
+  fourth as well -- after the value -- `defstruct` third, after the name, and
+  `define-modify-macro` fifth.  `bragi--common-lisp-docstrings` is that table,
+  and the reader walks the form to the element it names rather than looking
+  for a string, so `(defvar *x* "a value")` is still a value.  A class, a
+  condition, a package and a generic function document themselves in the
+  `(:documentation "...")` option, which is read as the docstring it is; the
+  parenthesis the option closes itself with goes, and the ones that close the
+  form around it stay after the prose, because they are code.  A `;` run and
+  a `#| ... |#` block are read as prose, and a `;;;` line as the heading it
+  writes, as they are in Scheme and Emacs Lisp.
+
+- *Haddock comments in Haskell are read.* `-- |` documents the declaration
+  below it, `-- ^` the one above, and `{-| ... -}` and `{-^ ... -}` are the
+  same two in a block; a run of `--` lines is one doc comment, and it stops at
+  the first line that is not one, including a line that begins another
+  marker.  The text loses the marker and keeps the markup: `'identifier'`,
+  `"string"` and `@monospaced@` are the code they name, a `>>> expression`
+  example -- with its result under it -- and a line of `> code` are fenced as
+  the Haskell they are, and Haddock's `/emphasis/` and `__bold__` are left as
+  written, because a slash is a slash in a URL as well.  A `--` comment that
+  documents nothing, and a `{- ... -}` block, which nests, are read as prose.
+
+- *The two languages are in the lists that say what is read and where.*
+  `bragi-languages`, `bragi-comment-languages` and `bragi-mode-hooks` name
+  `common-lisp` and `haskell`, so `lisp-mode`, `haskell-mode` and
+  `haskell-ts-mode` are read without anything being set; `lisp-mode` is asked
+  after `emacs-lisp-mode`, which does not derive from it, and a mode that does
+  derive from it is read as Emacs Lisp.
+
+*** Changed
+
+- *The tests are a hundred and forty.* Twelve of them are the two new
+  readers -- every form of the Common Lisp table, the option, the escapes, the
+  comments, the Haddock markers and runs, and the markup -- and the Haskell
+  ones define a `haskell-mode` of their own where the package is not
+  installed, with the language's syntax table, so that a machine without it
+  reads Haskell rather than skipping the reader.
+
 ** v1.8.1 (2026-12-14)
 
 *** Changed

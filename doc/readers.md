@@ -1,6 +1,6 @@
 # The readers
 
-Bragi knows eight syntaxes, and each one is a file of its own that answers
+Bragi knows ten syntaxes, and each one is a file of its own that answers
 three questions: *where* is the documentation in a buffer, *what text* does
 the source write of it, and *what Markdown* does that text read as.  The
 answers are a row in `bragi--readers`, and the pass in
@@ -15,7 +15,7 @@ flowchart LR
 
     subgraph canvas ["[ bragi :: the reader table ]"]
         L["bragi--language"] --> T{"a row of<br/>bragi--readers?"}
-        T -- "jvm, scheme, rust, javascript,<br/>elixir, python, elisp" --> R1["ranges<br/>where the docstrings are"]
+        T -- "jvm, scheme, rust, javascript,<br/>elixir, common-lisp, haskell,<br/>python, elisp" --> R1["ranges<br/>where the docstrings are"]
         T -- "yaml, nix, shell,<br/>dockerfile" --> R2["bragi-comments.el<br/>every comment is prose"]
         T -- no row --> R3["left as source"]
         R1 --> R4["text<br/>what the source writes"]
@@ -133,6 +133,48 @@ the same dialect `gfm-view-mode` lays out: `##` headings, bullet lists, code
 indented by four spaces with the `iex>` prompt of a session in it, and inline
 code in backticks.  So the reader finds the string and hands its text over as
 it is, which is the whole of what an Elixir docstring needs.
+
+## Common Lisp: a string in the place the standard puts it
+
+A Common Lisp definition documents itself with a string, and the place is
+fixed by the form rather than by the reader: `defun`, `defmacro`,
+`defgeneric`, `defmethod`, `deftype`, `define-compiler-macro`,
+`define-setf-expander` and `defsetf` write it fourth, `defvar`,
+`defparameter` and `defconstant` fourth as well -- after the value they give
+the variable -- `defstruct` third, after the name, and
+`define-modify-macro` fifth.  `bragi--common-lisp-docstrings` is that table,
+and the reader looks the string up by walking the form to the element the
+table names rather than by looking for a string.
+
+A class, a condition, a package and a generic function document themselves
+in the `(:documentation "...")` option instead, which is a form of the
+definition; that option is read as the docstring, and the parenthesis it
+closes itself with is the one that goes, while the parentheses that close
+the form around it are code and stay after the prose.
+
+The text is the string without its quotes, with the escapes read -- a
+backslash quotes the character after it, and one before a newline continues
+the line -- and with the indentation the lines share taken off.  What is
+left is prose: the standard gives a Common Lisp docstring no markup, and
+nothing here guesses at one.
+
+## Haskell: a Haddock comment
+
+A Haskell file documents itself with a comment, and Haddock is the tool that
+reads it: `-- |` documents the declaration below it, `-- ^` the one above
+it, and `{-| ... -}` and `{-^ ... -}` are the same two in a block.  A run of
+`--` lines is one doc comment, and it stops at the first line that is not a
+`--` comment, including one that begins another `-- |` or `-- ^`.
+
+The text loses the marker that made it documentation -- the `|` or the `^`,
+and the `--` of every line under it, or the delimiters of the block.  What
+is left is Haddock's markup, which is close to Markdown and not it:
+`'identifier'`, `"string"` and `@monospaced@` become the code they name, and
+a `>>> expression` example -- with its result under it -- or a line of
+`> code` is fenced as the Haskell it is.  Haddock's `/emphasis/` and
+`__bold__` are left as they are written: a slash is a slash in a URL as
+well, and a rendering that guessed wrong would be worse than one that did
+not guess.
 
 ## Python: a docstring, and the reST in it
 
