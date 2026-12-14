@@ -474,10 +474,10 @@ nobody reads the file they drift in."
   "An example loses its attributes and its hidden lines, a link its brackets."
   (should (equal (bragi--normalize
                   (concat "Adds.\n\n# Examples\n\n```rust,no_run\n"
-                          "# let x = 1;\n## let y = 2;\nx + y\n```")
+                          "# let x = 1;\n#\n## let y = 2;\nx + y\n```")
                   'rust)
                  (concat "Adds.\n\n# Examples\n\n```rust\n"
-                         "let x = 1;\n# let y = 2;\nx + y\n```")))
+                         "let x = 1;\n\n# let y = 2;\nx + y\n```")))
   (should (equal (bragi--normalize "Use [`Vec`] now." 'rust)
                  "Use `Vec` now."))
   (should (equal (bragi--normalize
@@ -906,6 +906,30 @@ nobody reads the file they drift in."
     (should (equal (bragi--comment-text (point-min) (1- (point-max)))
                    "A block comment.\n\nWith `code` in it."))))
 
+(ert-deftest bragi/a-block-comment-loses-the-alignment-of-its-opener ()
+  "The lines under `/*' are aligned with the text after it, not with code."
+  (with-temp-buffer
+    (java-mode)
+    (insert "/* A line of prose that the comment\n   continues here. */\n")
+    (should (equal (bragi--comment-text (point-min) (1- (point-max)))
+                   "A line of prose that the comment\ncontinues here.")))
+  ;; An indented opener takes its own alignment off too.
+  (with-temp-buffer
+    (java-mode)
+    (insert "    /* A line of prose that the comment\n       continues here. */\n")
+    (should (equal (bragi--comment-text
+                    (save-excursion (goto-char (point-min))
+                      (skip-chars-forward " \t")
+                      (point))
+                    (1- (point-max)))
+                   "A line of prose that the comment\ncontinues here.")))
+  ;; A line of code keeps what it has beyond that alignment.
+  (with-temp-buffer
+    (java-mode)
+    (insert "/* Example:\n\n       frob ();\n*/\n")
+    (should (equal (bragi--comment-text (point-min) (1- (point-max)))
+                   "Example:\n\n    frob ();"))))
+
 (ert-deftest bragi/a-documentation-comment-is-not-a-plain-one ()
   (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
@@ -929,6 +953,27 @@ nobody reads the file they drift in."
     (insert ";;; Commentary:\n;;\n;; The prose under it.\n")
     (should (equal (bragi--comment-text (point-min) (1- (point-max)))
                    "### Commentary:\n\nThe prose under it."))))
+
+(ert-deftest bragi/a-bare-rule-of-semicolons-is-not-an-empty-heading ()
+  "A bare `;;;' is a divider between sections, and a heading needs words."
+  (with-temp-buffer
+    (scheme-mode)
+    (insert (concat ";;;\n;;; Preparing ECA before it is asked for\n;;;\n"
+                    ";; A chat that starts.\n"))
+    (let ((text (bragi--comment-text (point-min) (1- (point-max)))))
+      (should (string-match-p "^### Preparing ECA before it is asked for$" text))
+      (should-not (string-match-p "^###[ \t]*$" text))))
+  ;; A rule of semicolons writes no heading at all.
+  (with-temp-buffer
+    (scheme-mode)
+    (insert ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;\n")
+    (should (equal (bragi--comment-text (point-min) (1- (point-max))) "")))
+  ;; A heading is written at the level of its own line.
+  (with-temp-buffer
+    (scheme-mode)
+    (insert ";;\n;;;; The sections under it\n;;\n")
+    (should (string-match-p "^#### The sections under it$"
+                            (bragi--comment-text (point-min) (1- (point-max)))))))
 
 (ert-deftest bragi/a-header-written-in-semicolons-is-not-all-headings ()
   "Guix writes a whole file header with `;;;', and none of it is a heading."
@@ -1615,6 +1660,25 @@ nobody reads the file they drift in."
                    '("A note about the module."
                      "A block, which nests {- like this -} and ends.")))))
 
+(ert-deftest bragi/a-haskell-pragma-is-a-directive-not-a-comment ()
+  "The `{-# ... #-}' a compiler reads is left as source."
+  (with-temp-buffer
+    (haskell-mode)
+    (insert (concat "{-# LANGUAGE LambdaCase #-}\n\n"
+                    "-- A note about the module.\n\nf = 1\n"))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max) 'haskell)))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges))
+                                          (cdr (car ranges)) 'haskell)
+                     "A note about the module."))))
+  (with-temp-buffer
+    (haskell-mode)
+    (insert "{-# LANGUAGE LambdaCase #-}\n\nf = 1\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 0 (bragi-test--overlays)))))
+
 (ert-deftest bragi/the-mode-follows-haskell ()
   (with-temp-buffer
     (haskell-mode)
@@ -1730,6 +1794,18 @@ nobody reads the file they drift in."
       (should (= 1 (length ranges)))
       (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
                      "Builds the thing.\n\n- Debian")))))
+
+(ert-deftest bragi/a-dockerfile-parser-directive-is-not-a-comment ()
+  "The `# syntax=' a builder reads before the file is a directive."
+  (skip-unless (bragi-test--grammar-ready-p 'dockerfile-ts-mode 'dockerfile))
+  (with-temp-buffer
+    (insert (concat "# syntax=docker/dockerfile:1.7\n"
+                    "# Builds the thing.\nFROM debian:stable\n"))
+    (dockerfile-ts-mode)
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "Builds the thing.")))))
 
 (ert-deftest bragi/a-shell-comment-is-drawn-in-place ()
   (skip-unless (bragi-test--markdown-ready-p))
@@ -2065,11 +2141,32 @@ every entry."
 
 (defun bragi-test--corpus (regexp directory limit)
   "Return up to LIMIT files under DIRECTORY whose name matches REGEXP."
-  (when (file-directory-p directory)
+  (when (and directory (file-directory-p directory))
     (seq-take (directory-files-recursively directory regexp nil t) limit)))
 
+(defun bragi-test--python-standard-library ()
+  "Return the Python standard library on this machine, or nil.
+
+The version in the path is the interpreter's, so it is asked rather than
+guessed: a machine whose Python is not 3.13 has its files read all the
+same, and one without Python skips the corpus rather than failing for a
+reason that is not this package's."
+  (let ((python (executable-find "python3")))
+    (when python
+      (let ((path (string-trim
+                   (with-temp-buffer
+                     (when (zerop (call-process
+                                   python nil t nil "-c"
+                                   "import sysconfig; print(sysconfig.get_path('stdlib'))"))
+                       (buffer-string))))))
+        (and (file-directory-p path) path)))))
+
+(defvar bragi-test--python-library (bragi-test--python-standard-library)
+  "The Python standard library of the machine, or nil when it has none.")
+
 (defvar bragi-test--python-corpus
-  (or (bragi-test--corpus "\\.py\\'" "/usr/lib/python3.13" 15)
+  (or (bragi-test--corpus "\\.py\\'" bragi-test--python-library 15)
+      (bragi-test--corpus "\\.py\\'" "/usr/lib/python3.13" 15)
       (bragi-test--corpus "\\.py\\'" "/usr/lib/python3" 15))
   "Some Python files of the machine, or nil when it has none.")
 

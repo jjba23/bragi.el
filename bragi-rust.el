@@ -24,13 +24,15 @@
 (defun bragi--rust-hidden-line (line)
   "Return LINE, a line of a Rust example, as rustdoc shows it.
 
-A line that starts with `# ' is compiled but not shown, and a line that
-starts with `##' is shown with one hash, which is how an example that
+A line that starts with `# ' -- or is a `#' with nothing after it, which is
+the blank line an example hides -- is compiled but not shown, and a line
+that starts with `##' is shown with one hash, which is how an example that
 needs a `use' or a `main' is written."
   (cond
     ((string-match "\\`[ \t]*# \\(.*\\)\\'" line) (match-string 1 line))
     ((string-match "\\`[ \t]*##\\(.*\\)\\'" line)
      (concat "#" (match-string 1 line)))
+    ((string-match "\\`[ \t]*#[ \t]*\\'" line) "")
     (t line)))
 
 (defun bragi--rust-links (line)

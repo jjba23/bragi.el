@@ -550,11 +550,16 @@ for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
     (skip-chars-forward " \t")
     (eolp)))
 
-(defun bragi--dedent (text)
+(defun bragi--dedent (text &optional margin)
   "Return TEXT with the indentation its lines share taken off.
 A multi-line string is written inside a form, so its lines carry the
 form's indentation; a line meant to be code keeps what it has beyond the
-shortest indentation of the string."
+shortest indentation of the string.
+
+MARGIN, when given, is the most indentation to take off: a block comment
+whose lines are all indented by the alignment of its own opener has an
+indentation to lose, and a line of code under it has an indentation to
+keep, so the amount taken off is the shorter of the two."
   (let* ((lines (split-string text "\n"))
          (rest (cdr lines))
          (indents (delq nil
@@ -564,7 +569,8 @@ shortest indentation of the string."
                                       (match-end 0)
                                       0)))
                                 rest)))
-         (common (if indents (apply #'min indents) 0)))
+         (shared (if indents (apply #'min indents) 0))
+         (common (if margin (min shared margin) shared)))
     (if (zerop common)
       text
       (string-join

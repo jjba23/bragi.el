@@ -142,6 +142,26 @@ read on every fontification pass."
   "Return non-nil when LINE is a Markdown heading."
   (string-match-p "\\`#\\{1,6\\} " line))
 
+(defun bragi--block-margin (beg open)
+  "Return the column at which the text of the block comment at BEG begins.
+
+OPEN is the delimiter that opens it.  The lines under a block comment are
+usually aligned with the text on the line the opener is written on, so that
+column is the most indentation a rendering should take off them: what is
+under it is the alignment of the opener, and what is beyond it is the code
+a reader meant to indent.  A block whose opener stands alone on its line is
+aligned one space past the opener."
+  (save-excursion
+    (goto-char beg)
+    (let* ((base (current-column))
+           (line-end (line-end-position))
+           (after (+ beg (length open))))
+      (goto-char (min after (point-max)))
+      (skip-chars-forward " \t")
+      (if (< (point) line-end)
+        (current-column)
+        (+ base (length open) 1)))))
+
 (defun bragi--comment-text (beg end &optional language)
   "Return the text of the ordinary comment BEG..END, without its marks.
 
@@ -157,39 +177,53 @@ a region -- and is worked out from the buffer when it is not given."
                             (split-string raw "\n")))
              (marks (mapcar #'car parts))
              ;; A Guix file writes its whole header with `;;;', and a
-             ;; section heading with it too.  The heading is the first line
-             ;; of a run only when the run goes on with prose: `;;;' alone
-             ;; is the title of a block, and `;;;' on every line is a header.
+             ;; section heading with it too.  A run that writes `;;;' on
+             ;; every line is a header and not a page of headings, and one
+             ;; line of `;;;' is a section title.  Both are told from a
+             ;; block of prose by the levels the run writes: a heading is a
+             ;; line of three semicolons among lines of fewer.
              (levels (and (memq language '(scheme elisp common-lisp)) marks))
-             (headings (and levels
-                            (>= (car levels) 3)
+             (sections (and levels
                             (or (= 1 (length levels))
-                                (cl-some (lambda (n) (< n 3)) (cdr levels)))))
-             (out '())
-             (index 0))
+                                (cl-some (lambda (n) (< n 3)) levels))
+                            (cl-some (lambda (n) (>= n 3)) levels)))
+             (out '()))
         (dolist (part parts)
           (let* ((text (cdr part))
-                 (heading (and headings (= index 0))))
+                 ;; A bare line of `;;;' is a rule between two sections,
+                 ;; not a heading of no words; the heading is the line
+                 ;; that has something to say, at the level it writes.
+                 (heading (and sections
+                               (>= (car part) 3)
+                               (not (string-empty-p (string-trim text))))))
             (when heading
-              (setq text (concat (make-string (max 3 (min 4 (car levels))) ?#)
+              (setq text (concat (make-string (max 3 (min 4 (car part))) ?#)
                                  " " text))
               ;; A heading needs a blank line before it when prose precedes.
               (when out (push "" out)))
-            (push text out))
-          (cl-incf index))
+            (push text out)))
         (string-join (nreverse out) "\n"))
       (let* ((open (plist-get syntax :open))
              (close (plist-get syntax :close))
-             (body (string-remove-suffix close (string-remove-prefix open raw))))
+             (body (string-remove-suffix close (string-remove-prefix open raw)))
+             ;; A comment written with a ` * ' gutter is already aligned
+             ;; once the gutter is gone; one written without a gutter is
+             ;; aligned with the text after its opener, and that much of
+             ;; its indentation is the alignment rather than the code.
+             (gutter (and (not (memq language '(scheme elisp)))
+                          (string-match-p "^[ \t]*\\*[ \t]?" body)))
+             (margin (if gutter 0 (bragi--block-margin beg open))))
         (bragi--trim
-         (string-join
-          (mapcar (lambda (one)
-                    (if (and (not (memq language '(scheme elisp)))
-                             (string-match "\\`[ \t]*\\*[ \t]?" one))
-                      (substring one (match-end 0))
-                      one))
-                  (split-string body "\n"))
-          "\n"))))))
+         (bragi--dedent
+          (string-join
+           (mapcar (lambda (one)
+                     (if (and (not (memq language '(scheme elisp)))
+                              (string-match "\\`[ \t]*\\*[ \t]?" one))
+                       (substring one (match-end 0))
+                       one))
+                   (split-string body "\n"))
+           "\n")
+          margin))))))
 
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
@@ -216,13 +250,25 @@ Haskell, YAML, Nix, Shell or Dockerfile one as plain prose, where Texinfo's
 An Emacs Lisp `;;;###autoload' cookie is a directive; in Python and in a
 shell script, the `#!/usr/bin/env python' the file begins with says how to
 run it and the `# -*- coding: utf-8 -*-' beside it how to read it, and
-neither is documentation."
-  (if (memq language '(python shell))
-    (let ((head (buffer-substring-no-properties
-                 start (min (point-max) (+ start 4)))))
-      (or (string-prefix-p "#!" head)
-          (string-prefix-p "# -*" head)))
-    (bragi--comment-cookie-p start)))
+neither is documentation.  A Haskell `{-# LANGUAGE ... #-}' is a pragma the
+compiler reads, not a comment a reader wants drawn: it is written with the
+block comment's braces and is no more documentation than a `;;;###' cookie
+is.  A Dockerfile's `# syntax=', `# escape=' and `# check=' are parser
+directives the builder reads before it reads the file at all."
+  (cond
+    ((memq language '(python shell))
+     (let ((head (buffer-substring-no-properties
+                  start (min (point-max) (+ start 4)))))
+       (or (string-prefix-p "#!" head)
+           (string-prefix-p "# -*" head))))
+    ((eq language 'haskell)
+     (string-prefix-p "{-#" (buffer-substring-no-properties
+                             start (min (point-max) (+ start 3)))))
+    ((eq language 'dockerfile)
+     (string-match-p
+      "\\`#[ \t]*\\(?:syntax\\|escape\\|check\\)="
+      (buffer-substring-no-properties start (min (point-max) (+ start 24)))))
+    (t (bragi--comment-cookie-p start))))
 
 (defun bragi--comment-mark-p (start)
   "Return non-nil when START is the first character of a comment.

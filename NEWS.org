@@ -5,6 +5,59 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.9.1 (2026-12-14)
+
+*** Fixed
+
+- *A bare rule of semicolons is a divider, not an empty heading.* A run of
+  Scheme, Common Lisp or Emacs Lisp comments that opens with `;;;` on a line
+  of its own used to draw that line as a heading with no words -- the title
+  under it was left as prose, and the rendering began with a blank line.  A
+  heading is now the first line of the run that has three semicolons and
+  something to say, and it is written at the level of its own line, so
+  `;;;` and `;;;;` are the two headings they name.  A rule of semicolons, as
+  Emacs's own sources write between two sections, writes no heading at all.
+
+- *A Haskell pragma is left as source.* `{-# LANGUAGE LambdaCase #-}` and the
+  other `{-# ... #-}` pragmas are written with the block comment's braces,
+  and the comment reader drew them as the prose `LANGUAGE LambdaCase`.  A
+  pragma is a directive the compiler reads, like an Emacs Lisp
+  `;;;###autoload` cookie, and is no longer drawn.
+
+- *A Dockerfile parser directive is left as source.* The `# syntax=' line a
+  build begins with -- and `# escape=' and `# check=' beside it -- is read
+  by the builder before it reads the file, and is a directive rather than a
+  comment about the image.  It is no longer drawn as prose.
+
+- *A block comment loses the alignment of its opener, and not its code.* The
+  lines under `/* ... */', `#| ... |#' or `{- ... -}' are usually aligned
+  with the text after the opener, and the rendering kept that indentation,
+  so a paragraph written under `/* ' looked indented by three columns.  The
+  alignment is now taken off, and a line of code keeps what it has beyond
+  it, so a code block written under a comment is still a code block.
+
+- *The Python corpus test reads the library the machine has.* The test asked
+  for `/usr/lib/python3.13` and then `/usr/lib/python3`, and skipped itself
+  on a machine whose Python is 3.14.  It asks the interpreter where its
+  standard library is, so the corpus runs wherever Python does.
+
+- *A lone `#` hidden line of a Rust example is hidden.* rustdoc compiles a
+  line of an example that begins with `#` and does not show it, and the
+  reader removed the `# ` lines of a code block but left a `#` alone on its
+  line -- which is how an example hides a blank line -- as a Markdown
+  heading of no words.  It is removed with the other hidden lines.
+
+*** Changed
+
+- *The suite is a hundred and forty-four tests.* Four of them are these
+  fixes: the divider and the heading level, the Haskell pragma, the
+  Dockerfile directive, and the alignment of a block comment and the code
+  under it.  The readers were also read against the machine's own sources,
+  not only their tests: four thousand files of Emacs Lisp, Scheme, Rust,
+  Python, JavaScript, TypeScript, Java, Haskell, Nix, YAML, shell and
+  Dockerfile, and ninety-eight thousand renderings, with every one read,
+  drawn, checked against the range it came from, and drawn again.
+
 ** v1.9.0 (2026-12-14)
 
 *** Added
