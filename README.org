@@ -49,10 +49,10 @@ documentation than the syntax around it.
 #+attr_html: :width 960 :alt An Emacs frame showing a Python docstring drawn as documentation, its source while point is in it, the mode turned off and on, a Javadoc comment and an Emacs Lisp docstring
 [[file:doc/demo.gif]]
 
-/One recording, three files: a Python docstring with =Args:=, =Returns:= and
+One recording, three files: a Python docstring with =Args:=, =Returns:= and
 =Raises:= drawn in place; the same docstring showing its source while point is
 inside it; the mode turned off and on again; a Javadoc comment and an Emacs Lisp
-docstring, each read the way its own tool reads it./
+docstring, each read the way its own tool reads it.
 
 * Before and after
 
