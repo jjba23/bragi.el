@@ -55,20 +55,6 @@ One recording, three files: a Python docstring with =Args:=, =Returns:= and
 inside it; the mode turned off and on again; a Javadoc comment and an Emacs Lisp
 docstring, each read the way its own tool reads it.
 
-* Before and after
-
-#+attr_html: :alt The same Python function twice: first as source with a triple-quoted Google-style docstring, then with that docstring drawn as documentation
-[[file:doc/before-after.png]]
-
-The same function, twice. Above, the docstring as it is written: the
-~"""~, the ~Args:~ section, the ~*name*~ that marks an emphasis, the doctest
-under it. Below, the same text as the documentation it is -- a heading, a
-paragraph, a list of parameters each with its type, a =Returns= section, a
-=Raises= section, and the doctest fenced as the code it is. The faces are
-the theme's own and the layout is
-[[https://github.com/jrblevin/markdown-mode][markdown-mode]]'s ~gfm-view-mode~; what separates the two pictures is the mode
-and nothing else -- no export step, no second buffer, no copy of the file.
-
 ** What each syntax becomes
 
 - prose in the sans-serif family and in italic -- a docstring is a quotation
