@@ -5,6 +5,44 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.7.1 (2026-12-14)
+
+*** Added
+
+- *The README shows the mode at work.* `doc/demo.gif` is a recording of the
+  mode in a buffer -- a Python docstring with `Args:`, `Returns:` and `Raises:`
+  drawn where it is written, the same docstring showing its source while point
+  is in it, the mode turned off and on again, then a Javadoc comment and an
+  Emacs Lisp docstring -- and `doc/before-after.png` is one function as source
+  and as the documentation it carries: `Args:` becoming `Parameters`, the
+  `*name*` and the double-backtick literal becoming code, the doctest fenced
+  as the session it is.  Both were captured from a frame of this checkout,
+  with the package's faces on the theme's `variable-pitch` and `fixed-pitch`,
+  so what the pictures show is what an install shows.
+
+- *A badge for the Emacs the package needs.* `badges/emacs-29.svg` is the
+  crystal-glass badge of the minimum Emacs, drawn by the same
+  [[https://github.com/jjba23/ggg][ggg]] as the language and license ones, and the README links the CI status of
+  the workflow first: the three facts the headers of `bragi.el` state are the
+  first thing a reader sees.
+
+*** Changed
+
+- *The README is written again, as a page rather than a summary.* The prose is
+  the project's and the order is a reader's: what the package is and who it is
+  for, the recording, a before-and-after, what each syntax becomes, the
+  features, four ways to install it, a quick start that is one file and one
+  function, the three customization groups with their variables and faces in
+  tables, the files, the three reference pages, how it works, the gate, and
+  how to send a patch.  Nothing of the old page is lost -- the per-language
+  list, the file table, the palette the diagrams are drawn in and the Maak
+  tasks are all still there, sectioned under what they answer.
+
+- *The documentation has a way in for a contributor.* The README says how to
+  report a docstring that reads badly, what a new reader costs -- a file for
+  it and a row in `bragi--readers` -- and that =maak check= is the whole gate,
+  so a patch that passes it is one that will not be asked to change for style.
+
 ** v1.7.0 (2026-12-01)
 
 *** Added

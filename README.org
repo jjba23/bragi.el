@@ -1,32 +1,79 @@
 #+title: bragi.el — docstrings, rendered where they are written 🪶
+#+subtitle: a minor mode that draws the documentation a docstring carries, in the buffer it is written in
 #+author: Josep Bigorra
 #+email: jjbigorra@gmail.com
-#+options: toc:nil
+#+language: en
+#+options: toc:2 num:nil
+#+description: Draw Javadoc, KDoc, JSDoc, rustdoc, Texinfo, Python's reST, Google and NumPy styles, Emacs Lisp docstrings and ordinary comments as the documentation they are -- in place, in Emacs, without writing a byte to the buffer.
+#+keywords: emacs, emacs-lisp, docstrings, documentation, javadoc, kdoc, jsdoc, rustdoc, texinfo, python, rest, google-style, numpy-style, markdown, minor-mode
 
-[[./badges/emacs-lisp.svg]] [[./badges/license-mit.svg]]
+[[https://github.com/jjba23/bragi.el/actions/workflows/ci.yml][https://github.com/jjba23/bragi.el/actions/workflows/ci.yml/badge.svg]] [[./badges/emacs-lisp.svg]] [[./badges/emacs-29.svg]] [[./badges/license-mit.svg]]
 
-Bragi is the Norse god of poetry and eloquence, and the skald who welcomes
-a newcomer to Valhöll with a verse. This package is the small half of that:
-a docstring, read as the documentation it is, in the buffer it was written
-in.
+*Docstrings, read as the documentation they are.*
+
+Bragi is the Norse god of poetry and eloquence, and the skald who welcomes a
+newcomer to Valhöll with a verse. This package is the small half of that: a
+docstring, read as the documentation it is, in the buffer it was written in.
 
 A Javadoc or KDoc comment, a Rust doc comment, a JSDoc comment, a Scheme
-docstring, a Python docstring and an Emacs Lisp docstring are each written
-in a syntax of their own -- HTML and at-tags, Markdown with rustdoc's
-scaffolding, Markdown with JSDoc's at-tags around it, Texinfo, reST or the
-Google and NumPy styles, or a string the reader has to be asked about. Read
-as source they are harder than the documentation they carry.
+docstring, a Python docstring and an Emacs Lisp docstring are each written in
+a syntax of their own -- HTML and at-tags, Markdown with rustdoc's scaffolding,
+Markdown with JSDoc's at-tags around it, Texinfo, reST or the Google and NumPy
+styles, or a string the reader has to be asked about. Read as source they are
+harder than the documentation they carry.
+
 Bragi draws the documentation instead: an overlay with a ~display~ string
 replaces the comment or the string while point is elsewhere, and the source
-comes back the moment point enters it, so editing never sees the rendering
-and saving never writes it.
+comes back the moment point enters it, so editing never sees the rendering and
+saving never writes it. Turn the mode on and the docstrings of a file are the
+pages they were written to be; turn it off and the file is the source it was.
 
-* What it looks like
+#+begin_quote
+*Who it is for.* Anyone who edits code that documents itself -- Java, Kotlin,
+Rust, JavaScript, TypeScript, Python, Scheme, Emacs Lisp, and the comments of
+YAML, Nix, a shell script or a Dockerfile -- and would rather read the
+documentation than the syntax around it.
+#+end_quote
 
-- prose in the sans-serif family and in italic -- a docstring is a
-  quotation of the code, not a remark on it -- with headings, code and
-  emphasis upright in colours of their own, and one variable,
-  ~bragi-prose-italic~, that draws the prose and its emphasis upright instead;
+- *Nothing new to learn.* Each syntax is read the way its own documentation
+  tool reads it: Javadoc's HTML and at-tags, Texinfo for Scheme, rustdoc's
+  hidden lines and intra-doc links, JSDoc's signature tags, Python's reST,
+  Google and NumPy styles, and the Emacs reader for Emacs Lisp.
+- *Nothing to configure first.* It turns itself on in the modes that write a
+  docstring, and in the modes that write only comments, and nowhere else.
+- *Nothing written, nothing to undo.* The rendering is an overlay; the buffer,
+  the undo history and the file on disk never see it.
+
+* See it
+
+#+attr_html: :width 960 :alt An Emacs frame showing a Python docstring drawn as documentation, its source while point is in it, the mode turned off and on, a Javadoc comment and an Emacs Lisp docstring
+[[file:doc/demo.gif]]
+
+/One recording, three files: a Python docstring with =Args:=, =Returns:= and
+=Raises:= drawn in place; the same docstring showing its source while point is
+inside it; the mode turned off and on again; a Javadoc comment and an Emacs Lisp
+docstring, each read the way its own tool reads it./
+
+* Before and after
+
+#+attr_html: :alt The same Python function twice: first as source with a triple-quoted Google-style docstring, then with that docstring drawn as documentation
+[[file:doc/before-after.png]]
+
+The same function, twice. Above, the docstring as it is written: the
+~"""~, the ~Args:~ section, the ~*name*~ that marks an emphasis, the doctest
+under it. Below, the same text as the documentation it is -- a heading, a
+paragraph, a list of parameters each with its type, a =Returns= section, a
+=Raises= section, and the doctest fenced as the code it is. The faces are
+the theme's own and the layout is
+[[https://github.com/jrblevin/markdown-mode][markdown-mode]]'s ~gfm-view-mode~; what separates the two pictures is the mode
+and nothing else -- no export step, no second buffer, no copy of the file.
+
+** What each syntax becomes
+
+- prose in the sans-serif family and in italic -- a docstring is a quotation
+  of the code, not a remark on it -- with headings, code and emphasis upright
+  in colours of their own, and one variable, ~bragi-prose-italic~, that draws
+  the prose and its emphasis upright instead;
 - a Javadoc/KDoc comment loses its ~/**~, ~ * ~ gutter and ~*/~; its HTML is
   read as HTML, ~{@code x}~ and ~{@link Target label}~ become code, and
   ~@param~ / ~@return~ / ~@throws~ blocks become the sections an IDE puts
@@ -52,8 +99,7 @@ and saving never writes it.
   doctest is fenced as the session with the interpreter it is;
 - an Emacs Lisp docstring is read as the string the reader sees: its
   escapes decoded, ~\[command]~ shown as the key that runs it and
-  ~\{map}~ as the keys the map holds, and `` `foo' `` or ‘foo’ taken as
-  code;
+  ~\{map}~ as the keys the map holds, and ~`foo'~ or ‘foo’ taken as code;
 - an ordinary comment is read with the same reader: its ~//~, ~/* */~, ~;~
   or ~#~ marks go, its Markdown, lists, code and headings are laid out, and a
   Scheme or Emacs Lisp line of three semicolons is the section heading it
@@ -66,146 +112,335 @@ and saving never writes it.
   that parses with tree-sitter is asked its parse tree, so the two are told
   apart.
 
+* Features
+
+- *Ten syntaxes, one mode.* Java, Kotlin, Scheme, Guile, Rust, JavaScript,
+  TypeScript, Python, Emacs Lisp, YAML, Nix, shell and Dockerfile -- classic
+  major modes and tree-sitter ones alike.
+- *Documentation, not decoration.* Signatures, parameters, return values and
+  exceptions become the sections an IDE shows, because that is what the
+  docstring is for.
+- *The source, when you want it.* Point inside a docstring shows the source
+  of that docstring and nothing else; everywhere else is documentation.
+- *Fast on real files.* Every reader is linear in the text it reads, the
+  rendering is a pure function of the text cached by it, and a pass keeps the
+  overlays it already drew. Over the machine's own sources -- six thousand
+  Python files and thirty-eight thousand docstrings -- reading and laying out
+  every docstring costs about three and a half milliseconds a Python file and
+  twenty a Lisp one.
+- *Quiet when it cannot read something.* A docstring that defeats a reader is
+  left as source, the ones around it are still drawn, and the failure is one
+  line in the echo area rather than one per pass.
+- *A face for every part of it, and no colour of its own.* The six ~bragi-*~
+  faces inherit the fonts and colours of the theme, so a rendered docstring
+  follows the theme like the text around it.
+- *Your call where it is on.* The mode hooks it enables itself in are a
+  customization, and a major mode it has never heard of is one line away.
+
 * Installation
 
-With Elpaca:
+Bragi needs *GNU Emacs 29.1 or later* and
+[[https://github.com/jrblevin/markdown-mode][markdown-mode]]; the layout -- bullets, fenced blocks, tables, the blank line
+between two paragraphs -- is ~gfm-view-mode~'s, and the faces restyle what it
+lays out. There is nothing else to install and nothing to compile by hand.
+
+** With Elpaca
 
 #+begin_src emacs-lisp
 (use-package bragi
   :ensure (:host github :repo "jjba23/bragi.el" :branch "main"))
 #+end_src
 
-With ~straight.el~:
+** With straight.el
 
 #+begin_src emacs-lisp
 (use-package bragi
   :straight (:host github :repo "jjba23/bragi.el" :branch "main"))
 #+end_src
 
-It needs Emacs 29.1 and [[https://github.com/jrblevin/markdown-mode][markdown-mode]]; the layout is ~gfm-view-mode~'s.
+** With package-vc, which is built in
+
+Emacs 29 can install a package from its repository with no third-party tool.
+The last argument is the package's name rather than the repository's -- the
+repository is ~bragi.el~, the package is ~bragi~ -- so that the checkout is
+installed as the package it holds:
+
+#+begin_src emacs-lisp
+(package-vc-install "https://github.com/jjba23/bragi.el" nil nil 'bragi)
+#+end_src
+
+On Emacs 30 and later, ~use-package~ can say the same thing, and takes the
+name from the declaration:
+
+#+begin_src emacs-lisp
+(use-package bragi
+  :vc (:url "https://github.com/jjba23/bragi.el" :rev :newest))
+#+end_src
+
+** By hand
+
+#+begin_src sh
+git clone https://github.com/jjba23/bragi.el ~/.emacs.d/lisp/bragi.el
+#+end_src
+
+#+begin_src emacs-lisp
+(add-to-list 'load-path "~/.emacs.d/lisp/bragi.el")
+(require 'bragi)
+#+end_src
+
+* Quick start
+
+~bragi-mode~ is a buffer-local minor mode, and it turns itself on where a
+docstring can be written. Nothing else is needed -- opening the file is the
+whole command. Open a Python file with a docstring in it and it is already
+drawn:
+
+#+begin_src python
+def greet(name, hall="Valhöll"):
+    """Say one verse to *name*, in *hall*.
+
+    Args:
+        name: who the verse is for.
+        hall: where the verse is said.
+
+    Returns:
+        The verse, said once.
+    """
+    return f"Hail, {name}! Welcome to {hall}."
+#+end_src
+
+Put point anywhere outside the docstring and it reads as documentation. Put
+point inside it and its source is back, ready to edit. To see a whole buffer
+as source -- and keep it that way -- =M-x bragi-mode= turns the mode off for
+that buffer.
+
+It is turned on out of the box in the Java, Kotlin, Scheme, Rust, JavaScript,
+TypeScript, Python and Emacs Lisp modes, both their classic and tree-sitter
+variants, and in the YAML, Nix, shell and Dockerfile modes, where there is no
+docstring to read and the comments are what is drawn.
 
 * Usage
 
-~bragi-mode~ is a buffer-local minor mode, and it is turned on where a
-docstring can be written: the Java, Kotlin, Scheme, Rust, JavaScript,
-TypeScript, Python and Emacs Lisp modes, both their classic and tree-sitter
-variants. Nothing else is needed -- opening the file is the whole command.
-~M-x bragi-mode~ turns it off in a buffer.
+The mode has no command to run and no key to press: the buffer's syntax is
+read, the docstrings in the region being fontified are found, and each of
+them is laid out once and drawn in place. What it reads is chosen by
+~bragi-languages~ (which syntaxes have their docstrings read), ~bragi-comments~
+(whether ordinary comments are read too) and ~bragi-comment-languages~ (in which
+languages; it is where YAML, Nix, shell and Dockerfile appear, since a file of
+theirs holds comments and no docstring), where it is turned on by
+~bragi-mode-hooks~ (the major modes the mode enables itself in), how it looks by
+the ~bragi-*~ faces -- which inherit the fonts and colours of the theme, so
+~M-x customize-face~ is enough to change one -- and by ~bragi-prose-italic~
+(whether the prose is drawn in italics, which it is until a reader says
+otherwise), and what it costs by ~bragi-max-size~ (a larger docstring is left
+as source) and ~bragi-cache-size~.
 
-It is turned on in the YAML, Nix, shell and Dockerfile modes as well, where
-there is no docstring to read and the comments are what is drawn: a ~#~ run
-and a Nix ~/* */~, with a shebang and a coding cookie left as the directives
-they are.
+=M-x bragi-refresh= draws every buffer again after a change a reader made to
+what is drawn, which a change of ~bragi-prose-italic~ does by itself.
 
-What is read is chosen by ~bragi-languages~ (which syntaxes have their
-docstrings read), ~bragi-comments~ (whether ordinary comments are read
-too) and ~bragi-comment-languages~ (in which languages; it is where YAML,
-Nix, shell and Dockerfile appear, since a file of theirs holds comments and
-no docstring); where it is turned on by ~bragi-mode-hooks~ (the major modes
-the mode enables itself in); how it looks by the ~bragi-*~ faces, which
-inherit the fonts and colours of the theme, so ~M-x customize-face~ is enough
-to change one, and by ~bragi-prose-italic~ (whether the prose is drawn in
-italics, which it is until a reader says otherwise); what it costs by
-~bragi-max-size~ (a larger docstring is left as source) and
-~bragi-cache-size~.  ~M-x bragi-refresh~ draws every buffer again after a
-change a reader made to what is drawn, which a change of ~bragi-prose-italic~
-does by itself.
+A docstring larger than ~bragi-max-size~ is left as source, a docstring that a
+reader cannot read is left as source and reported once, and a docstring whose
+rendering is already in the cache is looked up rather than laid out again.
 
-The customizations and the faces are three groups under one,
-so ~M-x customize-group RET bragi RET~ shows what a reader can change rather
-than a flat list of everything: ~bragi-reading~ is what is read and what it
-costs, ~bragi-modes~ is where it is on, and ~bragi-faces~ is how it looks
-(the six faces a rendered docstring is drawn with, the option that says
-whether the prose leans, and the two upright faces it is drawn with when the
-prose does not lean).
-The mode it turns itself on in is a list like any other, and a major mode it
-has never heard of is turned on with the one line every entry in that list
-is, ~(add-hook 'my-mode-hook #'bragi-mode)~.  [[file:doc/customizing.md][Customizing]] is the guide to all
-three, with a recipe for the ones readers ask for.
+* Configuration
+
+Everything a reader is likely to want to change is a customization, in one of
+three groups under ~bragi~: what is read (~bragi-reading~), where it is on
+(~bragi-modes~) and how it looks (~bragi-faces~). =M-x customize-group RET
+bragi RET= gathers the three in one place.
+
+** What is read
+
+| variable                  | default                                                               | it says                                    |
+|---------------------------+-----------------------------------------------------------------------+--------------------------------------------|
+| ~bragi-languages~         | ~(jvm scheme rust javascript elisp python)~                           | which syntaxes have their docstrings read  |
+| ~bragi-comments~          | ~t~                                                                   | whether ordinary comments are read as well |
+| ~bragi-comment-languages~ | ~(jvm scheme rust javascript yaml nix shell dockerfile elisp python)~ | in which languages a comment is read       |
+| ~bragi-mode-hooks~        | the mode hooks of the modes named below                               | where the mode turns itself on             |
+
+A language left out of ~bragi-languages~ is left as source, and its comments
+are still read if ~bragi-comments~ says so and the language is in
+~bragi-comment-languages~. YAML, Nix, a shell script and a Dockerfile are in
+the second list alone, because they write comments and no docstring.
+
+#+begin_src emacs-lisp
+;; Only Python and Emacs Lisp docstrings
+(setq bragi-languages '(python elisp))
+
+;; Comments too, but only in Python and a shell script
+(setq bragi-comment-languages '(python shell))
+
+;; Comments not at all: docstrings only
+(setq bragi-comments nil)
+#+end_src
+
+The modes the mode turns itself on in are listed in ~bragi-mode-hooks~:
+~java-mode-hook~ and ~java-ts-mode-hook~, ~kotlin-mode-hook~ and its
+tree-sitter one, the Scheme, Rust, JavaScript, TypeScript, Python and Emacs
+Lisp hooks, and the YAML, Nix, shell and Dockerfile hooks beside them. Leave
+one out and its buffers are left as source; add one and it is turned on there.
+A major mode that bragi has never heard of is turned on with the one line
+every entry in that list is:
+
+#+begin_src emacs-lisp
+;; A major mode of your own
+(add-hook 'my-mode-hook #'bragi-mode)
+
+;; A mode this package already reads, dropped
+(setq bragi-mode-hooks (remove 'python-mode-hook bragi-mode-hooks))
+#+end_src
+
+The change is for the buffers opened after it; a buffer that is already open
+keeps the mode it was given, and =M-x bragi-mode= turns it off there. A
+project can say the same thing in its =.dir-locals.el=:
+
+#+begin_src emacs-lisp
+;; one project, with its comments left as source
+((nil . ((bragi-comments . nil))))
+#+end_src
+
+** How it looks
+
+Six faces, each inheriting one the theme already paints, so a rendered
+docstring changes with the theme like the text around it, and two more that
+the prose is drawn with when it is not italic:
+
+| face                     | inherits                                                 | it is                                              |
+|--------------------------+----------------------------------------------------------+----------------------------------------------------|
+| ~bragi-prose~            | ~(variable-pitch italic)~                                | the prose of every docstring                       |
+| ~bragi-prose-upright~    | ~bragi-prose~, ~:slant normal~                           | the same prose when ~bragi-prose-italic~ is nil    |
+| ~bragi-code~             | ~fixed-pitch~                                            | code, signatures, inline code                      |
+| ~bragi-heading~          | ~(variable-pitch font-lock-function-name-face)~ and bold | a heading                                          |
+| ~bragi-strong~           | ~(variable-pitch bold)~, upright                         | ~**strong**~ text                                  |
+| ~bragi-emphasis~         | ~(variable-pitch italic bold)~                           | ~*emphasised*~ text, and a quotation               |
+| ~bragi-emphasis-upright~ | ~bragi-emphasis~, ~:slant normal~                        | the same emphasis when ~bragi-prose-italic~ is nil |
+| ~bragi-link~             | ~(variable-pitch link)~                                  | a link                                             |
+
+The prose is italic because a docstring is a quotation of the code, and that
+is the one choice a reader most often wants back, so it is a variable of its
+own rather than a face to describe again:
+
+#+begin_src emacs-lisp
+;; The prose upright, the emphasis marked by weight alone
+(setq bragi-prose-italic nil)
+#+end_src
+
+With it nil the prose is drawn in ~bragi-prose-upright~ and ~*emphasised*~
+text in ~bragi-emphasis-upright~; a ~**strong**~ word, a heading and a piece
+of code are upright in either case. Both upright faces are written as their
+sloped face and one attribute -- ~:inherit bragi-prose :slant normal~ -- so a
+theme or a reader that repaints the prose repaints them with it. Setting the
+variable draws every buffer the mode is on in again; =M-x bragi-refresh= is
+the same by hand, and it is what a reader needs after changing something else
+that is read at drawing time. A face changed with =M-x customize-face= needs
+none of it: a face is resolved when the text is drawn on the screen, not when
+the rendering is made.
+
+** What a pass costs
+
+| variable           | default | it says                                                                            |
+|--------------------+---------+------------------------------------------------------------------------------------|
+| ~bragi-max-size~   | ~20000~ | largest docstring, in characters, that is rendered; a larger one is left as source |
+| ~bragi-cache-size~ | ~512~   | how many rendered docstrings are kept, the oldest eighth forgotten when it is full |
+
+A file with more docstrings than the cache holds renders what does not fit on
+the first pass and looks the rest up from then on, so the default holds a
+large module -- a hundred docstrings and more. ~bragi-max-size~ is a limit on
+the one thing a reader can do that is not linear in the line: laying out a
+document. A docstring of more than twenty thousand characters is a generated
+file's header or a copy of an RFC, and leaving it as source is the right
+answer more often than drawing it.
+
+** Where the rest is written down
+
+=M-x customize-group RET bragi RET= shows the same three groups as a buffer,
+and [[file:doc/customizing.md][Customizing]] is the guide to them, with a recipe for each change readers
+ask for. =M-x describe-variable= and =M-x describe-face= are the docstring of
+any one of them, which is where the details of one option live.
 
 * The files
 
 The package is one file per thing it knows how to read:
 
-| file                  | what it holds                                               |
-|-----------------------+-------------------------------------------------------------|
-| ~bragi-core.el~       | the faces, the customizations, and the text functions every reader is written with |
-| ~bragi-javadoc.el~    | a Javadoc or KDoc comment, its HTML and its at-tags          |
-| ~bragi-texinfo.el~    | a Scheme docstring and the Texinfo or Scribble in it         |
-| ~bragi-rust.el~       | a Rust doc comment, as rustdoc reads it                      |
-| ~bragi-jsdoc.el~      | a JSDoc comment, its inline tags and its at-tags             |
-| ~bragi-elisp.el~      | an Emacs Lisp docstring, as the Emacs reader reads it        |
-| ~bragi-python.el~     | where a Python docstring is, and what text it holds          |
-| ~bragi-python-doc.el~ | the reST, Google or NumPy markup of a Python docstring       |
-| ~bragi-comments.el~   | the comments that are not documentation                      |
+| file                  | what it holds                                                                           |
+|-----------------------+-----------------------------------------------------------------------------------------|
+| ~bragi-core.el~       | the faces, the customizations, and the text functions every reader is written with      |
+| ~bragi-javadoc.el~    | a Javadoc or KDoc comment, its HTML and its at-tags                                     |
+| ~bragi-texinfo.el~    | a Scheme docstring and the Texinfo or Scribble in it                                    |
+| ~bragi-rust.el~       | a Rust doc comment, as rustdoc reads it                                                 |
+| ~bragi-jsdoc.el~      | a JSDoc comment, its inline tags and its at-tags                                        |
+| ~bragi-elisp.el~      | an Emacs Lisp docstring, as the Emacs reader reads it                                   |
+| ~bragi-python.el~     | where a Python docstring is, and what text it holds                                     |
+| ~bragi-python-doc.el~ | the reST, Google or NumPy markup of a Python docstring                                  |
+| ~bragi-comments.el~   | the comments that are not documentation                                                 |
 | ~bragi.el~            | the pipeline: the language of a buffer, the renderer, the cache, the overlays, the mode |
 
 A reader can be read on its own: ~bragi-python-doc.el~ is about text and
 knows nothing of buffers, and ~bragi-python.el~ is about where a string is
-and knows nothing of reST.  Adding a language is a file for it and a line
-in ~bragi.el~.
+and knows nothing of reST. Adding a language is a file for it and a line in
+~bragi.el~ -- a row in ~bragi--readers~ that says where its docstrings are,
+what text the source writes of them, and how that text is read into Markdown.
 
 * Documentation, and the diagrams
 
 The prose here is the summary; three pages are the reference, and each one is
 drawn as well as written:
 
-| page                          | what it answers                                          |
-|-------------------------------+----------------------------------------------------------|
-| [[file:doc/how-it-works.md][How bragi works]]               | the pass, the cache, the overlays, and what a pass costs |
-| [[file:doc/readers.md][The readers]]                   | how each syntax is found, read, and laid out into Markdown |
-| [[file:doc/customizing.md][Customizing]]                   | what a reader can change, and where to change it         |
+| page            | what it answers                                            |
+|-----------------+------------------------------------------------------------|
+| [[file:doc/how-it-works.md][How bragi works]] | the pass, the cache, the overlays, and what a pass costs   |
+| [[file:doc/readers.md][The readers]]     | how each syntax is found, read, and laid out into Markdown |
+| [[file:doc/customizing.md][Customizing]]     | what a reader can change, and where to change it           |
 
 The diagrams are Mermaid, and they are drawn on their own canvas in colours of
 their own -- green for what every pass does, blue for a reader, amber for the
-cache, violet for what is drawn, red for what is left as source -- so they
-read the same in a light theme and in a dark one.
+cache, violet for what is drawn, red for what is left as source -- so they read
+the same in a light theme and in a dark one.
 
 * How it works
 
-The rendering is a pure function of the docstring's text, cached by that
-text and by everything else it was made from -- the language it was read
-in, and whether the prose is drawn with a slope -- so a comment that has
-not changed is laid out once however often jit-lock asks about it. Only the
-docstrings in the region being fontified are looked at, point shows the
-source of the docstring it is in, a comment edited out of being
-documentation loses its rendering with it, and a rendering that fails
-leaves the source alone rather than half a document -- and says so once,
-rather than on every pass over the same text. Nothing is ever written to
-the buffer: what is shown is an overlay.
+The rendering is a pure function of the docstring's text, cached by that text
+and by everything else it was made from -- the language it was read in, and
+whether the prose is drawn with a slope -- so a comment that has not changed is
+laid out once however often jit-lock asks about it. Only the docstrings in the
+region being fontified are looked at, point shows the source of the docstring it
+is in, a comment edited out of being documentation loses its rendering with it,
+and a rendering that fails leaves the source alone rather than half a document
+-- and says so once, rather than on every pass over the same text. Nothing is
+ever written to the buffer: what is shown is an overlay.
 
-A docstring is read the way it is written: a Python one is taken from the
-string that opens a module, a function or a class -- never from a string
-that is a value -- and read through the reST, Google or NumPy markup it
-holds, a doctest being fenced as code because Markdown would read its ~>~
-as a quotation; a JavaScript one is taken from the ~/**~ a declaration is
-documented with, never from the ~/**~ a string, a regular expression or a
-template literal holds, and read through the at-tags it carries.
+A docstring is read the way it is written: a Python one is taken from the string
+that opens a module, a function or a class -- never from a string that is a
+value -- and read through the reST, Google or NumPy markup it holds, a doctest
+being fenced as code because Markdown would read its ~>~ as a quotation; a
+JavaScript one is taken from the ~/**~ a declaration is documented with, never
+from the ~/**~ a string, a regular expression or a template literal holds, and
+read through the at-tags it carries.
 
-What it costs is what the text takes to read.  Every reader is linear in
-the docstring it reads; a pass over a buffer looks up the rendering it drew
-before rather than drawing it again; and the cache that holds them forgets
-its oldest entry when it is full, so that a module with a hundred
-docstrings does not render itself again on every pass.  Over the machine's
-own sources -- six thousand Python files and thirty-eight thousand
-docstrings, four hundred Emacs Lisp files with sixteen thousand docstrings
-and twenty-seven thousand comments besides -- reading and laying out every
-one of them costs about three and a half milliseconds a Python file and
-twenty a Lisp one, and none of them raised an error.
+What it costs is what the text takes to read. Every reader is linear in the
+docstring it reads; a pass over a buffer looks up the rendering it drew before
+rather than drawing it again; and the cache that holds them forgets its oldest
+entry when it is full, so that a module with a hundred docstrings does not
+render itself again on every pass. Over the machine's own sources -- six
+thousand Python files and thirty-eight thousand docstrings, four hundred Emacs
+Lisp files with sixteen thousand docstrings and twenty-seven thousand comments
+besides -- reading and laying out every one of them costs about three and a
+half milliseconds a Python file and twenty a Lisp one, and none of them raised
+an error.
 
 * Tests and the build
 
-The automation is a [[https://github.com/jjba23/maak][Maak]] file, so a task is a
-procedure with a docstring and the file is read as the program it is:
+The automation is a [[https://github.com/jjba23/maak][Maak]] file, so a task is a procedure with a docstring
+and the file is read as the program it is:
 
 #+begin_src sh
-maak            # the whole gate: clean, byte-compile, test, lint
-maak test       # the 116 ERT tests
-maak test -- python   # only the tests of the Python reader
-maak compile    # byte-compile the ten files, in the order they load
-maak lint       # checkdoc, package-lint and sift, as an archive runs them
-maak sift       # is the tree formatted, and is it clean
-maak format-all # rewrite every file with sift
+maak                # the whole gate: clean, byte-compile, test, lint
+maak test           # the 116 ERT tests
+maak test -- python # only the tests of the Python reader
+maak compile        # byte-compile the ten files, in the order they load
+maak lint           # checkdoc, package-lint and sift, as an archive runs them
+maak sift           # is the tree formatted, and is it clean
+maak format-all     # rewrite every file with sift
 maak release X.Y.Z  # gate, commit, tag, push and publish
 #+end_src
 
@@ -225,7 +460,7 @@ machine without it still passes the gate; ~maak sift~ is the same check on its
 own, and ~maak format-all~ is the repair.
 
 ~maak --list~ prints the tasks with their documentation, and
-~maak explain release~ the calls the release writes.  The GitHub workflow spells
+~maak explain release~ the calls the release writes. The GitHub workflow spells
 the same steps out rather than calling them, because a runner has Emacs and not
 Maak; the two are kept in step by hand, and a green build says what a green
 ~maak check~ says.
@@ -233,6 +468,39 @@ Maak; the two are kept in step by hand, and a green build says what a green
 The rendering tests need ~markdown-mode~ on ~load-path~ and are skipped
 without it, and the corpus tests read a sample of the machine's own Python and
 Emacs Lisp sources, skipping themselves where it has none.
+
+* Contributing
+
+Bragi is a small package that wants to be a good citizen of the editor, and it
+is better with more eyes on it. Bug reports, a docstring that reads badly, a
+syntax that is not read yet, a face that does not sit right in your theme --
+all of them are welcome, and none of them needs a patch attached.
+
+- *A bug, or a docstring that renders wrong?* Open an
+  [[https://github.com/jjba23/bragi.el/issues][issue]] with the file, the mode, and what you expected the page to say. A
+  docstring that fails leaves its source alone and says so once in the echo
+  area; the message is the first half of the report.
+- *A syntax that is missing?* The readers are one file each, and a language is
+  a row in ~bragi--readers~ -- the ranges, the text, and the Markdown. A new
+  reader is a welcome pull request, and a sample of the syntax in the issue is
+  a welcome start.
+- *A patch?* =maak check= is the whole gate -- byte-compile, the ERT suite,
+  checkdoc, package-lint and sift -- and a pull request that passes it is one
+  that will not be asked to change for style. Run =maak format-all= before you
+  send it and the diff is the change you meant.
+- *A word about the prose?* The documentation is part of the package: the
+  three pages under =doc/=, and the docstrings of the readers themselves, are
+  read by the same reader as everything else.
+
+The suite runs the same three Emacs versions the CI matrix does, and the
+rendering tests skip themselves where ~markdown-mode~ is not installed, so a
+laptop with a bare Emacs still gets a green run.
+
+* Credits
+
+Bragi would be a smaller thing without
+[[https://github.com/jrblevin/markdown-mode][markdown-mode]], which lays out the document it is asked for; the package
+restyles what that layout draws and adds the readers around it.
 
 * License
 
