@@ -86,9 +86,9 @@ does not fit and looks up the rest."
 and `python' is Python.  A language left out is left as source, with its
 comments still read when `bragi-comments' says so.
 
-A language that writes no docstring is not here: YAML, Nix, a shell script
-and a Dockerfile write comments and nothing else, and are read through
-`bragi-comment-languages'."
+A language that writes no docstring is not here: YAML, Nix, a shell script,
+a Dockerfile and a configuration file write comments and nothing else, and
+are read through `bragi-comment-languages'."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
               (const elixir) (const common-lisp) (const haskell)
               (const elisp) (const python))
@@ -108,17 +108,20 @@ documentation comment, which the docstring readers draw."
 
 (defcustom bragi-comment-languages
   '(jvm scheme rust javascript elixir common-lisp haskell yaml nix shell
-        dockerfile elisp python)
+        dockerfile conf elisp python)
   "The languages whose ordinary comments are rendered.
 Only read when `bragi-comments' is non-nil; a language left out
-keeps its comments as source.  `yaml', `nix', `shell' and `dockerfile' are
-here alone: a file of theirs holds comments and no docstring, so a `#' run
-in one is read as the prose it is, with the same layout a Python or Emacs
-Lisp comment gets."
+keeps its comments as source.  `yaml', `nix', `shell', `dockerfile' and
+`conf' are here alone: a file of theirs holds comments and no docstring, so
+a `#' run in one is read as the prose it is, with the same layout a Python
+or Emacs Lisp comment gets.  `conf' is the comment a configuration mode
+gives its buffer -- `conf-mode' and its children, a Makefile, a CMake file,
+CSS, TOML, and the line comments of Lua, Ruby, Perl and SQL -- and the mark
+it is written with is the buffer's own `comment-start'."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
               (const elixir) (const common-lisp) (const haskell)
               (const yaml) (const nix) (const shell) (const dockerfile)
-              (const elisp) (const python))
+              (const conf) (const elisp) (const python))
   :group 'bragi-reading)
 
 (defconst bragi-signature-width 80
@@ -497,10 +500,13 @@ is left as it was written, because its blank lines are the code."
 
 It is `jvm' for Java and Kotlin, `scheme' for Scheme and Guile, `rust' for
 Rust, `javascript' for JavaScript and TypeScript, `yaml' for YAML, `nix'
-for Nix, `shell' for shell scripts, `dockerfile' for a Dockerfile, `elixir'
-for Elixir, `common-lisp' for Common Lisp, `haskell' for Haskell, `elisp'
-for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
--- JSON, which `js-mode' also turns on -- has none."
+for Nix, `shell' for shell scripts, `dockerfile' for a Dockerfile, `conf'
+for a configuration file and the modes that write its comments -- a
+`conf-mode' file, a Makefile, a CMake file, a CSS or SCSS one, a TOML one,
+and the line comments of Lua, Ruby, Perl and SQL -- `elixir' for Elixir,
+`common-lisp' for Common Lisp, `haskell' for Haskell, `elisp' for Emacs
+Lisp, and `python' for Python.  A buffer that writes no docstring -- JSON,
+which `js-mode' also turns on -- has none."
   (cond ((derived-mode-p 'js-json-mode 'json-mode 'json-ts-mode)
          nil)
         ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
@@ -520,6 +526,18 @@ for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
          'shell)
         ((derived-mode-p 'dockerfile-mode 'dockerfile-ts-mode)
          'dockerfile)
+        ;; A configuration file writes the comment its mode gives it, and
+        ;; the formats that are all comments are read here too: what they
+        ;; have in common is that their comments are the documentation, and
+        ;; what they do not is the mark they write them with.
+        ((derived-mode-p 'conf-mode 'makefile-mode 'cmake-mode 'cmake-ts-mode
+                         'css-mode 'css-ts-mode 'scss-mode
+                         'toml-mode 'toml-ts-mode
+                         'lua-mode 'lua-ts-mode
+                         'ruby-mode 'ruby-ts-mode
+                         'perl-mode 'cperl-mode
+                         'sql-mode)
+         'conf)
         ((derived-mode-p 'python-mode 'python-ts-mode)
          'python)
         ((derived-mode-p 'elixir-mode 'elixir-ts-mode)

@@ -1706,19 +1706,20 @@ nobody reads the file they drift in."
 
 ;; ====== The languages that write comments and nothing else ======
 ;;
-;; A YAML, Nix, shell or Dockerfile file has no docstring to read: its
-;; comments are all it says, so they are read as the prose they are, with
-;; the reader a Python or Emacs Lisp comment gets.  `bragi-languages' does
-;; not name them -- there is no docstring to leave as source -- and
-;; `bragi-comment-languages' does.
+;; A YAML, Nix, shell, Dockerfile or configuration file has no docstring to
+;; read: its comments are all it says, so they are read as the prose they
+;; are, with the reader a Python or Emacs Lisp comment gets.
+;; `bragi-languages' does not name them -- there is no docstring to leave as
+;; source -- and `bragi-comment-languages' does.
 
 (ert-deftest bragi/a-hash-language-writes-comments-and-no-docstring ()
-  "`shell' and `yaml' are read by their comments, and by `bragi-languages' not."
+  "`shell', `yaml' and `conf' are read by their comments, and not as docstrings."
   (should (memq 'shell bragi-comment-languages))
   (should (memq 'yaml bragi-comment-languages))
   (should (memq 'nix bragi-comment-languages))
   (should (memq 'dockerfile bragi-comment-languages))
-  (dolist (language '(shell yaml nix dockerfile))
+  (should (memq 'conf bragi-comment-languages))
+  (dolist (language '(shell yaml nix dockerfile conf))
     (should-not (memq language bragi-languages)))
   (with-temp-buffer
     (sh-mode)
@@ -1734,6 +1735,18 @@ nobody reads the file they drift in."
       (should (= 1 (length ranges)))
       (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
                      "Stops at the first error.\n\nUsage: `frob --all`")))))
+
+(ert-deftest bragi/a-bash-comment-is-read-in-bash-ts-mode ()
+  "The tree-sitter Bash mode reads the same comment the classic one does."
+  (skip-unless (bragi-test--grammar-ready-p 'bash-ts-mode 'bash))
+  (with-temp-buffer
+    (insert "# A note.\n#\n# - one\nset -e\n")
+    (bash-ts-mode)
+    (should (eq (bragi--language) 'shell))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "A note.\n\n- one")))))
 
 (ert-deftest bragi/a-shebang-is-a-directive-in-a-shell-script ()
   "The `#!/usr/bin/env bash' a script begins with says how to run it."
@@ -1807,6 +1820,88 @@ nobody reads the file they drift in."
       (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
                      "Builds the thing.")))))
 
+(ert-deftest bragi/a-configuration-file-writes-the-mark-its-mode-gives-it ()
+  "A conf file writes `#', `;', `!' or `*%', and the mark is its own."
+  (dolist (case '((conf-unix-mode "# A setting.\n#\n# - one\nkey=value\n"
+                                  "A setting.\n\n- one")
+                  (conf-windows-mode "; A setting.\n; - one\nkey=value\n"
+                                     "A setting.\n- one")
+                  (conf-xdefaults-mode "! A resource.\n! - one\nkey: value\n"
+                                       "A resource.\n- one")
+                  (conf-ppd-mode "*% A printer.\n*% - one\n*PageSize: A4\n"
+                                 "A printer.\n- one")))
+    (with-temp-buffer
+      (funcall (nth 0 case))
+      (insert (nth 1 case))
+      (should (eq (bragi--language) 'conf))
+      (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+        (should (= 1 (length ranges)))
+        (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges))
+                                            'conf)
+                       (nth 2 case)))))))
+
+(ert-deftest bragi/a-rule-of-comment-marks-is-not-an-empty-heading ()
+  "A Makefile's `###' is a divider, and not a heading of no words."
+  (with-temp-buffer
+    (makefile-gmake-mode)
+    (insert "###\n## A target.\n##\nall:\n\ttrue\n")
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (let ((text (bragi--comment-text (car (car ranges)) (cdr (car ranges))
+                                       'conf)))
+        (should (string-match-p "A target" text))
+        (should-not (string-match-p "^#+[ \t]*$" text))))))
+
+(ert-deftest bragi/a-configuration-comment-may-be-a-block ()
+  "CSS writes `/* */', SCSS and SQL write a line and a block, Lua a `--[['."
+  (with-temp-buffer
+    (css-mode)
+    (insert "/* A rule.\n *\n * - one\n */\na { color: red; }\n")
+    (should (eq (bragi--language) 'conf))
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges))
+                                          'conf)
+                     "A rule.\n\n- one"))))
+  (require 'css-mode nil t)
+  (when (fboundp 'scss-mode)
+    (with-temp-buffer
+      (scss-mode)
+      (insert "// A line.\n/* A block. */\na { color: red; }\n")
+      (should (equal (mapcar (lambda (range)
+                               (bragi--comment-text (car range) (cdr range) 'conf))
+                             (bragi--comment-ranges (point-min) (point-max)))
+                     '("A line." "A block.")))))
+  (when (bragi-test--grammar-ready-p 'lua-ts-mode 'lua)
+    (with-temp-buffer
+      (lua-ts-mode)
+      (insert "--[[ A block.\n continues. ]]\n")
+      (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+        (should (= 1 (length ranges)))
+        (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges))
+                                            'conf)
+                       "A block.\ncontinues.")))))
+  (with-temp-buffer
+    (sql-mode)
+    (insert "-- A line.\n/* A block.\n * one\n */\n")
+    (should (equal (mapcar (lambda (range)
+                             (bragi--comment-text (car range) (cdr range) 'conf))
+                           (bragi--comment-ranges (point-min) (point-max)))
+                   '("A line." "A block.\none")))))
+
+(ert-deftest bragi/a-yaml-block-scalar-is-not-a-comment-in-yaml-mode ()
+  "The `#' a block scalar holds is its text, and `yaml-mode' is asked."
+  (require 'yaml-mode nil t)
+  (skip-unless (fboundp 'yaml-mode))
+  (with-temp-buffer
+    (insert (concat "# A service.\nkey: value\n"
+                    "note: |\n  # a line of the block scalar\n"))
+    (yaml-mode)
+    (let ((ranges (bragi--comment-ranges (point-min) (point-max))))
+      (should (= 1 (length ranges)))
+      (should (equal (bragi--comment-text (car (car ranges)) (cdr (car ranges)))
+                     "A service.")))))
+
 (ert-deftest bragi/a-shell-comment-is-drawn-in-place ()
   (skip-unless (bragi-test--markdown-ready-p))
   (with-temp-buffer
@@ -1856,7 +1951,16 @@ nobody reads the file they drift in."
   (skip-unless (bragi-test--grammar-ready-p 'yaml-ts-mode 'yaml))
   (with-temp-buffer
     (yaml-ts-mode)
-    (should bragi-mode)))
+    (should bragi-mode))
+  ;; The configuration files write comments and no docstring, and their
+  ;; modes are read where they are opened.
+  (dolist (mode '(conf-unix-mode conf-windows-mode conf-xdefaults-mode
+                                 conf-ppd-mode conf-toml-mode
+                                 makefile-gmake-mode css-mode sql-mode))
+    (with-temp-buffer
+      (funcall mode)
+      (should (eq (bragi--language) 'conf))
+      (should bragi-mode))))
 
 ;;
 ;; ====== What a reader can change ======

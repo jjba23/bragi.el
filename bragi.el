@@ -85,8 +85,8 @@
 ;;     them, and how that text is read into Markdown;
 ;;   * `bragi-comments.el' reads the comments that are not documentation, in
 ;;     the syntax of the language they are written in -- `//', `/* */', `;',
-;;     `#' -- and reads a YAML, Nix, shell or Dockerfile comment as the prose
-;;     it is;
+;;     `#' -- and reads a YAML, Nix, shell, Dockerfile or configuration
+;;     comment as the prose it is;
 ;;   * this file is the pipeline: the language of a buffer, the Markdown a
 ;;     docstring is read into, the renderer, the cache, the overlays, the
 ;;     mode, and the hooks that turn it on.
@@ -679,10 +679,10 @@ interpreter it is.
 An ordinary comment is read with the same reader: the `//', `/* */', `;'
 and `#' marks go, its Markdown, lists, `code' and headings are laid out,
 and a Scheme line of three semicolons is the section heading it writes.  A
-YAML, Nix, shell or Dockerfile buffer writes comments and no docstring, so
-its comments are all it has and all it shows -- a `#' run, a Nix
-`/* ... */' -- and the shebang a script begins with is left as the
-directive it is.
+YAML, Nix, shell, Dockerfile or configuration file writes comments and no
+docstring, so its comments are all it has and all it shows -- a `#' run, a
+Nix `/* ... */', the `;' of a Windows ini or the `!' of an X resource file
+-- and the shebang a script begins with is left as the directive it is.
 What is read is `bragi-languages' and, for comments, `bragi-comments'
 and `bragi-comment-languages'; the faces are the `bragi-*' ones, and the
 size and cache are the two customizations above.  What point is on shows its
@@ -723,9 +723,14 @@ groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
                    typescript-mode-hook typescript-ts-mode-hook tsx-ts-mode-hook
                    yaml-mode-hook yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook
                    sh-mode-hook bash-ts-mode-hook dockerfile-mode-hook
-                   dockerfile-ts-mode-hook python-mode-hook python-ts-mode-hook
-                   elixir-mode-hook elixir-ts-mode-hook lisp-mode-hook
-                   haskell-mode-hook haskell-ts-mode-hook
+                   dockerfile-ts-mode-hook conf-mode-hook makefile-mode-hook
+                   cmake-mode-hook cmake-ts-mode-hook toml-mode-hook
+                   toml-ts-mode-hook css-mode-hook css-ts-mode-hook
+                   scss-mode-hook lua-mode-hook lua-ts-mode-hook
+                   ruby-mode-hook ruby-ts-mode-hook perl-mode-hook
+                   cperl-mode-hook sql-mode-hook python-mode-hook
+                   python-ts-mode-hook elixir-mode-hook elixir-ts-mode-hook
+                   lisp-mode-hook haskell-mode-hook haskell-ts-mode-hook
                    emacs-lisp-mode-hook lisp-interaction-mode-hook
                    emacs-lisp-ts-mode-hook)
   "The mode hooks `bragi-mode' turns itself on in.

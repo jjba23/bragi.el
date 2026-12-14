@@ -5,6 +5,61 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.10.0 (2026-12-14)
+
+*** Added
+
+- *Configuration files are read, and the comment each one writes.* A
+  `conf-mode` file writes `#`, `;`, `!` or `*%` depending on the file, and
+  `bragi--conf-syntax' asks the buffer's `comment-start' and `comment-end'
+  rather than a list of marks in this package: a `.npmrc`, a Windows `.ini`,
+  an X resource file and a PPD are all read as the prose they are.  The same
+  language reads the formats that are all comments -- TOML, Makefile, CMake,
+  CSS, SCSS, and the line comments of Lua, Ruby, Perl and SQL -- and a block
+  comment beside the line one is a block: CSS is `/* ... */`, SCSS and SQL
+  have both, and Lua's `--[[ ... ]]` is read as one block rather than a `--`
+  line.
+
+- *The modes are in `bragi-mode-hooks' and `bragi-comment-languages'.*
+  `conf-mode-hook' is the one a `conf-mode' child runs, and the Makefile,
+  CMake, TOML, CSS, SCSS, Lua, Ruby, Perl and SQL hooks are beside it, so a
+  file opened in one of them is drawn without anything being set.  `conf' is
+  a comment-only language, as `yaml', `nix', `shell' and `dockerfile' are:
+  it is in `bragi-comment-languages' and not in `bragi-languages', because
+  there is no docstring to leave as source.
+
+*** Fixed
+
+- *A `#' in a `yaml-mode' block literal is the text of the string.* The
+  tree-sitter mode answers the question from its parse tree, and the older
+  `yaml-mode' has no parser; it knows its block literals and can narrow to
+  one, and the comment reader now asks it, so the `#` of a literal block is
+  no longer drawn as a comment.
+
+- *A rule of comment marks is a divider, not an empty heading.* A Makefile's
+  `###` or a `.conf' file's `##` used to leave one `#` behind, which the
+  Markdown renderer read as a heading with no words; a run of the mode's own
+  mark is the rule it is, and is left as a blank line.
+
+- *A configuration comment that is a block is read as one.* The comment
+  reader now knows the block opener a configuration mode writes, so CSS,
+  SCSS, SQL and Lua block comments are drawn as the paragraphs they are, and
+  a Lua `--[[ ... ]]` is not mistaken for a `--` line comment.
+
+*** Changed
+
+- *Bash and YAML are covered in both their modes.* The tests read `sh-mode`
+  and `bash-ts-mode`, and `yaml-mode` and `yaml-ts-mode`, so a `#` comment at
+  the start of a line is drawn the same in each.
+
+- *The suite is a hundred and forty-nine tests.* Five of them are the
+  configuration marks, the rule of marks, the block comments of CSS, SCSS,
+  Lua and SQL, the `yaml-mode' block literal and the tree-sitter Bash mode.
+  The readers were also read against the machine's own files: fourteen
+  hundred and seventy-nine configuration files -- `.conf`, `.ini`, `.desktop`,
+  TOML, CMake, CSS, SCSS, Lua, SQL, YAML, shell and Makefiles -- and nine
+  thousand renderings, with every one read, drawn, checked and drawn again.
+
 ** v1.9.1 (2026-12-14)
 
 *** Fixed

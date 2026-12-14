@@ -33,8 +33,9 @@ pages they were written to be; turn it off and the file is the source it was.
 #+begin_quote
 *Who it is for.* Anyone who edits code that documents itself -- Java, Kotlin,
 Rust, JavaScript, TypeScript, Elixir, Python, Common Lisp, Scheme, Haskell,
-Emacs Lisp, and the comments of YAML, Nix, a shell script or a Dockerfile --
-and would rather read the documentation than the syntax around it.
+Emacs Lisp, and the comments of YAML, Nix, a shell script, a Dockerfile or a
+configuration file -- and would rather read the documentation than the syntax
+around it.
 #+end_quote
 
 - *Nothing new to learn.* Each syntax is read the way its own documentation
@@ -114,12 +115,13 @@ is this checkout, and it can be made again.
   section heading it writes. A ~;;;###autoload~ cookie is a directive, not
   prose, and is left out, and so are the shebang and the coding cookie of a
   Python file;
-- a YAML, Nix, shell or Dockerfile file writes comments and no docstring, so
-  its comments are all that is drawn there: a ~#~ run, a Nix ~/* */~, with a
-  shebang left as the directive it is, and with the ~#~ that a YAML literal
-  block or a shell here-document holds left as the text of a string -- a mode
-  that parses with tree-sitter is asked its parse tree, so the two are told
-  apart.
+- a YAML, Nix, shell, Dockerfile or configuration file writes comments and no
+  docstring, so its comments are all that is drawn there: a ~#~ run, a Nix
+  ~/* */~, the ~;~ a Windows ini writes or the ~!~ an X resource file does,
+  with a shebang left as the directive it is, and with the ~#~ that a YAML
+  literal block or a shell here-document holds left as the text of a string --
+  a mode that parses with tree-sitter is asked its parse tree, so the two are
+  told apart, and a ~yaml-mode~ file is asked about its literal blocks.
 
 Elixir is a good picture of what the mode does with a language whose
 documentation is Markdown already:
@@ -133,10 +135,16 @@ list, and the ~iex>~ session under ~## Examples~ is the code it is.
 
 * Features
 
-- *Thirteen syntaxes, one mode.* Java, Kotlin, Scheme, Guile, Common Lisp,
+- *Fourteen syntaxes, one mode.* Java, Kotlin, Scheme, Guile, Common Lisp,
   Rust, JavaScript, TypeScript, Elixir, Haskell, Python, Emacs Lisp, YAML,
-  Nix, shell and Dockerfile -- classic major modes and tree-sitter ones
-  alike.
+  Nix, shell, Dockerfile and the configuration formats -- classic major modes
+  and tree-sitter ones alike.
+- *The comment in a configuration file is a paragraph too.* `conf-mode` and its
+  children -- `.npmrc`, `.ini`, `.desktop`, X resources, PPD -- TOML, Makefile,
+  CMake, CSS, SCSS, Lua, Ruby, Perl and SQL write the comment their mode gives
+  them, and it is drawn with the same faces and the same reader as a
+  docstring; a `;` in a Windows ini and a `!` in an X resource file are the
+  marks those files write, not a `#` this package guessed.
 - *Documentation, not decoration.* Signatures, parameters, return values and
   exceptions become the sections an IDE shows, because that is what the
   docstring is for.
@@ -236,9 +244,10 @@ that buffer.
 
 It is turned on out of the box in the Java, Kotlin, Scheme, Rust, JavaScript,
 TypeScript, Elixir, Common Lisp, Haskell, Python and Emacs Lisp modes, both
-their classic and tree-sitter variants, and in the YAML, Nix, shell and
-Dockerfile modes, where there is no docstring to read and the comments are
-what is drawn.
+their classic and tree-sitter variants, in the YAML, Nix, shell and Dockerfile
+modes, where there is no docstring to read and the comments are what is drawn,
+and in the configuration modes -- `conf-mode` and its children, TOML, Makefile,
+CMake, CSS, SCSS, Lua, Ruby, Perl and SQL -- whose comments are all they say.
 
 * Usage
 
@@ -247,14 +256,14 @@ read, the docstrings in the region being fontified are found, and each of
 them is laid out once and drawn in place. What it reads is chosen by
 ~bragi-languages~ (which syntaxes have their docstrings read), ~bragi-comments~
 (whether ordinary comments are read too) and ~bragi-comment-languages~ (in which
-languages; it is where YAML, Nix, shell and Dockerfile appear, since a file of
-theirs holds comments and no docstring), where it is turned on by
-~bragi-mode-hooks~ (the major modes the mode enables itself in), how it looks by
-the ~bragi-*~ faces -- which inherit the fonts and colours of the theme, so
-~M-x customize-face~ is enough to change one -- and by ~bragi-prose-italic~
-(whether the prose is drawn in italics, which it is until a reader says
-otherwise), and what it costs by ~bragi-max-size~ (a larger docstring is left
-as source) and ~bragi-cache-size~.
+languages; it is where YAML, Nix, shell, Dockerfile and the configuration
+formats appear, since a file of theirs holds comments and no docstring), where
+it is turned on by ~bragi-mode-hooks~ (the major modes the mode enables itself
+in), how it looks by the ~bragi-*~ faces -- which inherit the fonts and colours
+of the theme, so ~M-x customize-face~ is enough to change one -- and by
+~bragi-prose-italic~ (whether the prose is drawn in italics, which it is until
+a reader says otherwise), and what it costs by ~bragi-max-size~ (a larger
+docstring is left as source) and ~bragi-cache-size~.
 
 =M-x bragi-refresh= draws every buffer again after a change a reader made to
 what is drawn, which a change of ~bragi-prose-italic~ does by itself.
@@ -276,13 +285,14 @@ bragi RET= gathers the three in one place.
 |---------------------------+--------------------------------------------------------------------------------------------------+--------------------------------------------|
 | ~bragi-languages~         | ~(jvm scheme rust javascript elixir common-lisp haskell elisp python)~                           | which syntaxes have their docstrings read  |
 | ~bragi-comments~          | ~t~                                                                                              | whether ordinary comments are read as well |
-| ~bragi-comment-languages~ | ~(jvm scheme rust javascript elixir common-lisp haskell yaml nix shell dockerfile elisp python)~ | in which languages a comment is read       |
+| ~bragi-comment-languages~ | ~(jvm scheme rust javascript elixir common-lisp haskell yaml nix shell dockerfile conf elisp python)~ | in which languages a comment is read       |
 | ~bragi-mode-hooks~        | the mode hooks of the modes named below                                                          | where the mode turns itself on             |
 
 A language left out of ~bragi-languages~ is left as source, and its comments
 are still read if ~bragi-comments~ says so and the language is in
-~bragi-comment-languages~. YAML, Nix, a shell script and a Dockerfile are in
-the second list alone, because they write comments and no docstring.
+~bragi-comment-languages~. YAML, Nix, a shell script, a Dockerfile and a
+configuration file are in the second list alone, because they write comments
+and no docstring.
 
 #+begin_src emacs-lisp
 ;; Only Python and Emacs Lisp docstrings
@@ -298,10 +308,12 @@ the second list alone, because they write comments and no docstring.
 The modes the mode turns itself on in are listed in ~bragi-mode-hooks~:
 ~java-mode-hook~ and ~java-ts-mode-hook~, ~kotlin-mode-hook~ and its
 tree-sitter one, the Scheme, Rust, JavaScript, TypeScript, Elixir, Common Lisp,
-Haskell, Python and Emacs Lisp hooks, and the YAML, Nix, shell and Dockerfile
-hooks beside them.  Leave one out and its buffers are left as source; add one
-and it is turned on there. A major mode that bragi has never heard of is turned
-on with the one line every entry in that list is:
+Haskell, Python and Emacs Lisp hooks, and the YAML, Nix, shell, Dockerfile and
+configuration hooks beside them -- `conf-mode-hook`, which every `conf-mode`
+child runs, and the Makefile, CMake, TOML, CSS, SCSS, Lua, Ruby, Perl and SQL
+ones.  Leave one out and its buffers are left as source; add one and it is
+turned on there. A major mode that bragi has never heard of is turned on with
+the one line every entry in that list is:
 
 #+begin_src emacs-lisp
 ;; A major mode of your own
