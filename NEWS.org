@@ -5,6 +5,64 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.8.0 (2026-12-14)
+
+*** Added
+
+- *Elixir docstrings are read too.* An Elixir file does not document with a
+  comment: it documents with an attribute whose value is a string, and the
+  reader finds the three that carry documentation -- `@moduledoc` for the
+  module, `@doc` for the function below it and `@typedoc` for a type.  The
+  range is the attribute and its string, so the `@doc` is drawn with the
+  documentation rather than left above it, and the text is the string without
+  its quotes, its escapes read and the indentation its lines share taken off.
+  What is left is Markdown, and ExDoc reads the same dialect `gfm-view-mode`
+  lays out, so it is handed over as it is: `##` headings, bullet lists and
+  the code indented under them with the `iex>` prompt of a session in it.  A
+  one-line `@doc "..."`, a parenthesised `@doc("...")` and a sigil
+  `@doc ~S"""..."""` are read as the heredoc is; `@doc false` documents
+  nothing and is left as source, and so is the `@doc` a string or a comment
+  holds.
+
+- *An Elixir file's comments are prose.* A `#` run is read with the reader
+  Python's is -- `@` is an ordinary character, and the Markdown of the
+  comment is laid out -- and `elixir-mode` and `elixir-ts-mode` are in
+  `bragi-mode-hooks`, `bragi-languages` and `bragi-comment-languages`, so a
+  buffer of either is read without anything being set.
+
+- *Every definition command of the Texinfo manual is a signature.* `@defcv`,
+  `@defivar`, `@defop` and `@defmethod` were read as prose, and so was the
+  `x` continuation each definition command has -- `@defunx`, `@deftypefnx`,
+  `@defmethodx` and the rest.  They are all in `bragi--texinfo-definitions`
+  now, and a docstring that writes nothing but one of them is Texinfo to
+  `bragi--texinfo-p` as well.
+
+- *More Scheme forms carry a docstring.* `bragi--scheme-definition-heads` is
+  an alist now, and says how many forms a head writes before its body, so
+  `define-syntax-rule`, `define-inlinable`, `define-macro`, `defmacro`,
+  `lambda*`, `define-values`, `define-public*`, `define*-public` and Racket's
+  `define/contract` -- whose contract comes between its argument list and its
+  body -- are read where each of them puts a docstring.  A string that is a
+  value stays a value: `(define x "value")` and `(define/contract x integer?
+  "value" 1)` are still left alone.
+
+*** Changed
+
+- *A `@table` knows what its names are.* The argument of a `@table` is the
+  command its item names are written with, and the reader reads it that way:
+  `@code` and `@samp` mark a name as code, `@var` as a variable, and anything
+  else -- `@asis`, or nothing -- shows it as it is.  An entry is a name and
+  what it means, so a description is prose after the name rather than part of
+  the code, an `@itemx` is a second name for the entry its `@item` opened,
+  and a name already written as `@code{foo}' is marked once.
+
+*** Fixed
+
+- *The copyright sign of `bragi.el' is a sign again.* The 1.7.1 release wrote
+  the header through Maak under a locale that was not UTF-8, and `©' came out
+  as `??'.  The sign is back, and the release that carries this note was
+  written with `LC_ALL=C.UTF-8`.
+
 ** v1.7.1 (2026-12-14)
 
 *** Added

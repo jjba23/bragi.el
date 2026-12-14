@@ -36,9 +36,9 @@ flowchart TD
 
 | variable                  | default                                              | what it says                                        |
 |---------------------------+------------------------------------------------------+-----------------------------------------------------|
-| `bragi-languages`         | `(jvm scheme rust javascript elisp python)`          | which syntaxes have their docstrings read           |
+| `bragi-languages`         | `(jvm scheme rust javascript elixir elisp python)`   | which syntaxes have their docstrings read           |
 | `bragi-comments`          | `t`                                                  | whether ordinary comments are read as well          |
-| `bragi-comment-languages` | `(jvm scheme rust javascript yaml nix shell dockerfile elisp python)` | in which languages a comment is read |
+| `bragi-comment-languages` | `(jvm scheme rust javascript elixir yaml nix shell dockerfile elisp python)` | in which languages a comment is read |
 
 A language left out of `bragi-languages` is left as source, and its comments
 are still read if `bragi-comments` says so and the language is in

@@ -15,12 +15,13 @@ Bragi is the Norse god of poetry and eloquence, and the skald who welcomes a
 newcomer to Valhöll with a verse. This package is the small half of that: a
 docstring, read as the documentation it is, in the buffer it was written in.
 
-A Javadoc or KDoc comment, a Rust doc comment, a JSDoc comment, a Scheme
-docstring, a Python docstring and an Emacs Lisp docstring are each written in
-a syntax of their own -- HTML and at-tags, Markdown with rustdoc's scaffolding,
-Markdown with JSDoc's at-tags around it, Texinfo, reST or the Google and NumPy
-styles, or a string the reader has to be asked about. Read as source they are
-harder than the documentation they carry.
+A Javadoc or KDoc comment, a Rust doc comment, a JSDoc comment, an Elixir
+docstring, a Scheme docstring, a Python docstring and an Emacs Lisp docstring
+are each written in a syntax of their own -- HTML and at-tags, Markdown with
+rustdoc's scaffolding, Markdown with JSDoc's at-tags around it, the Markdown an
+`@doc` attribute holds, Texinfo, reST or the Google and NumPy styles, or a
+string the reader has to be asked about. Read as source they are harder than
+the documentation they carry.
 
 Bragi draws the documentation instead: an overlay with a ~display~ string
 replaces the comment or the string while point is elsewhere, and the source
@@ -30,9 +31,9 @@ pages they were written to be; turn it off and the file is the source it was.
 
 #+begin_quote
 *Who it is for.* Anyone who edits code that documents itself -- Java, Kotlin,
-Rust, JavaScript, TypeScript, Python, Scheme, Emacs Lisp, and the comments of
-YAML, Nix, a shell script or a Dockerfile -- and would rather read the
-documentation than the syntax around it.
+Rust, JavaScript, TypeScript, Elixir, Python, Scheme, Emacs Lisp, and the
+comments of YAML, Nix, a shell script or a Dockerfile -- and would rather read
+the documentation than the syntax around it.
 #+end_quote
 
 - *Nothing new to learn.* Each syntax is read the way its own documentation
@@ -80,7 +81,9 @@ and nothing else -- no export step, no second buffer, no copy of the file.
   around them;
 - a Scheme docstring loses its quotes, and Texinfo ~@deffn~, ~@itemize~,
   ~@example~, ~@code~ and ~@var~ become signatures, lists, code blocks and
-  inline markup;
+  inline markup -- every definition command of the manual, with the ~x~
+  continuation each of them has, and a ~@table~ whose names are code or
+  variables, one ~@itemx~ at a time;
 - a Rust doc comment loses its ~///~ or ~//!~, the ~# ~ scaffolding rustdoc
   compiles without showing, and the link definitions rustdoc keeps to
   itself, leaving the Markdown it is written in;
@@ -90,6 +93,10 @@ and nothing else -- no export step, no second buffer, no copy of the file.
   in its own bullet with its type, an ~@example~ is fenced as the code it
   is -- with the ~<caption>~ above it -- and ~{@link Target|label}~ is read
   as the code it marks;
+- an Elixir docstring loses the ~@moduledoc~, ~@doc~ or ~@typedoc~ attribute
+  it is written with, the quotes of its heredoc and the indentation the lines
+  share, leaving the Markdown ExDoc reads: ~##~ headings, bullet lists, and
+  the code indented under them with the ~iex>~ prompt of a session in it;
 - a Python docstring loses its quotes and the indentation it shares with the
   code around it; its ~:param x:~, ~:type x:~, ~:returns:~ and ~:raises:~ fields
   (or its Google and NumPy ~Args:~, ~Returns:~ and ~Raises:~ sections) become
@@ -112,11 +119,21 @@ and nothing else -- no export step, no second buffer, no copy of the file.
   that parses with tree-sitter is asked its parse tree, so the two are told
   apart.
 
+Elixir is the newest of the languages it reads, and a good picture of what the
+mode does with one whose documentation is Markdown already:
+
+#+attr_html: :alt An Emacs frame showing an Elixir module's `@moduledoc` and a function's `@doc` drawn as documentation
+[[file:doc/elixir.png]]
+
+An ~@moduledoc~ and an ~@doc~, each drawn where it is written: the attribute
+and the heredoc are gone, ~## Parameters~ is a heading, the list under it is a
+list, and the ~iex>~ session under ~## Examples~ is the code it is.
+
 * Features
 
-- *Ten syntaxes, one mode.* Java, Kotlin, Scheme, Guile, Rust, JavaScript,
-  TypeScript, Python, Emacs Lisp, YAML, Nix, shell and Dockerfile -- classic
-  major modes and tree-sitter ones alike.
+- *Eleven syntaxes, one mode.* Java, Kotlin, Scheme, Guile, Rust,
+  JavaScript, TypeScript, Elixir, Python, Emacs Lisp, YAML, Nix, shell and
+  Dockerfile -- classic major modes and tree-sitter ones alike.
 - *Documentation, not decoration.* Signatures, parameters, return values and
   exceptions become the sections an IDE shows, because that is what the
   docstring is for.
@@ -215,9 +232,9 @@ as source -- and keep it that way -- =M-x bragi-mode= turns the mode off for
 that buffer.
 
 It is turned on out of the box in the Java, Kotlin, Scheme, Rust, JavaScript,
-TypeScript, Python and Emacs Lisp modes, both their classic and tree-sitter
-variants, and in the YAML, Nix, shell and Dockerfile modes, where there is no
-docstring to read and the comments are what is drawn.
+TypeScript, Elixir, Python and Emacs Lisp modes, both their classic and
+tree-sitter variants, and in the YAML, Nix, shell and Dockerfile modes, where
+there is no docstring to read and the comments are what is drawn.
 
 * Usage
 
@@ -251,12 +268,12 @@ bragi RET= gathers the three in one place.
 
 ** What is read
 
-| variable                  | default                                                               | it says                                    |
-|---------------------------+-----------------------------------------------------------------------+--------------------------------------------|
-| ~bragi-languages~         | ~(jvm scheme rust javascript elisp python)~                           | which syntaxes have their docstrings read  |
-| ~bragi-comments~          | ~t~                                                                   | whether ordinary comments are read as well |
-| ~bragi-comment-languages~ | ~(jvm scheme rust javascript yaml nix shell dockerfile elisp python)~ | in which languages a comment is read       |
-| ~bragi-mode-hooks~        | the mode hooks of the modes named below                               | where the mode turns itself on             |
+| variable                  | default                                                                      | it says                                    |
+|---------------------------+------------------------------------------------------------------------------+--------------------------------------------|
+| ~bragi-languages~         | ~(jvm scheme rust javascript elixir elisp python)~                           | which syntaxes have their docstrings read  |
+| ~bragi-comments~          | ~t~                                                                          | whether ordinary comments are read as well |
+| ~bragi-comment-languages~ | ~(jvm scheme rust javascript elixir yaml nix shell dockerfile elisp python)~ | in which languages a comment is read       |
+| ~bragi-mode-hooks~        | the mode hooks of the modes named below                                      | where the mode turns itself on             |
 
 A language left out of ~bragi-languages~ is left as source, and its comments
 are still read if ~bragi-comments~ says so and the language is in
@@ -276,11 +293,11 @@ the second list alone, because they write comments and no docstring.
 
 The modes the mode turns itself on in are listed in ~bragi-mode-hooks~:
 ~java-mode-hook~ and ~java-ts-mode-hook~, ~kotlin-mode-hook~ and its
-tree-sitter one, the Scheme, Rust, JavaScript, TypeScript, Python and Emacs
-Lisp hooks, and the YAML, Nix, shell and Dockerfile hooks beside them. Leave
-one out and its buffers are left as source; add one and it is turned on there.
-A major mode that bragi has never heard of is turned on with the one line
-every entry in that list is:
+tree-sitter one, the Scheme, Rust, JavaScript, TypeScript, Elixir, Python and
+Emacs Lisp hooks, and the YAML, Nix, shell and Dockerfile hooks beside them.
+Leave one out and its buffers are left as source; add one and it is turned on
+there. A major mode that bragi has never heard of is turned on with the one
+line every entry in that list is:
 
 #+begin_src emacs-lisp
 ;; A major mode of your own
@@ -369,6 +386,7 @@ The package is one file per thing it knows how to read:
 | ~bragi-texinfo.el~    | a Scheme docstring and the Texinfo or Scribble in it                                    |
 | ~bragi-rust.el~       | a Rust doc comment, as rustdoc reads it                                                 |
 | ~bragi-jsdoc.el~      | a JSDoc comment, its inline tags and its at-tags                                        |
+| ~bragi-elixir.el~     | the `@doc', `@moduledoc' and `@typedoc' strings of an Elixir file                       |
 | ~bragi-elisp.el~      | an Emacs Lisp docstring, as the Emacs reader reads it                                   |
 | ~bragi-python.el~     | where a Python docstring is, and what text it holds                                     |
 | ~bragi-python-doc.el~ | the reST, Google or NumPy markup of a Python docstring                                  |
@@ -435,9 +453,9 @@ and the file is read as the program it is:
 
 #+begin_src sh
 maak                # the whole gate: clean, byte-compile, test, lint
-maak test           # the 116 ERT tests
+maak test           # the 128 ERT tests
 maak test -- python # only the tests of the Python reader
-maak compile        # byte-compile the ten files, in the order they load
+maak compile        # byte-compile the eleven files, in the order they load
 maak lint           # checkdoc, package-lint and sift, as an archive runs them
 maak sift           # is the tree formatted, and is it clean
 maak format-all     # rewrite every file with sift

@@ -1,6 +1,6 @@
 ;;; bragi.el --- Render docstrings where they are written -*- lexical-binding: t -*-
 
-;; Copyright ?? Josep Bigorra <jjbigorra@gmail.com>
+;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
 ;; Author: Josep Bigorra <jjbigorra@gmail.com>
 ;; URL: https://github.com/jjba23/bragi.el
@@ -15,7 +15,8 @@
 ;; KDoc comment is HTML and at-tags around prose; a Scheme docstring is a
 ;; string literal whose prose is often Texinfo; a Rust doc comment is
 ;; Markdown with scaffolding rustdoc compiles without showing; a JSDoc
-;; comment is Markdown with the at-tags of a signature around it; a Python
+;; comment is Markdown with the at-tags of a signature around it; an Elixir
+;; docstring is the Markdown an `@doc' attribute is written with; a Python
 ;; docstring is reST or the Google or NumPy style, with the fields of a
 ;; signature spread over it; an Emacs Lisp docstring is a string the reader
 ;; has to be asked about.  Read as source, all of them are harder than the
@@ -46,6 +47,10 @@
 ;;     code, and its `@param {Type} name'/`@returns {Type}'/`@throws {Type}'
 ;;     blocks become the sections an IDE puts around them, each parameter
 ;;     with its type and an `@example' fenced as the code it is;
+;;   * an Elixir docstring loses the `@doc', `@moduledoc' or `@typedoc'
+;;     attribute it is written with and the quotes of the heredoc it is,
+;;     leaving the Markdown ExDoc reads: `##' headings, bullet lists and
+;;     the code indented under them;
 ;;   * a Python docstring loses its quotes and its indentation, its reST
 ;;     field lists and its Google- or NumPy-style sections become the
 ;;     headings and bullets an IDE shows, its `:class:`Foo`' roles and
@@ -74,10 +79,10 @@
 ;;     signature break, the HTML a docstring is written with, and the line
 ;;     helpers the readers share;
 ;;   * `bragi-javadoc.el', `bragi-texinfo.el', `bragi-rust.el',
-;;     `bragi-jsdoc.el', `bragi-elisp.el', `bragi-python.el' and
-;;     `bragi-python-doc.el' read one syntax each: where its docstrings are
-;;     in a buffer, what text the source writes of them, and how that text
-;;     is read into Markdown;
+;;     `bragi-jsdoc.el', `bragi-elixir.el', `bragi-elisp.el',
+;;     `bragi-python.el' and `bragi-python-doc.el' read one syntax each:
+;;     where its docstrings are in a buffer, what text the source writes of
+;;     them, and how that text is read into Markdown;
 ;;   * `bragi-comments.el' reads the comments that are not documentation, in
 ;;     the syntax of the language they are written in -- `//', `/* */', `;',
 ;;     `#' -- and reads a YAML, Nix, shell or Dockerfile comment as the prose
@@ -128,6 +133,7 @@
 (require 'bragi-texinfo)
 (require 'bragi-rust)
 (require 'bragi-jsdoc)
+(require 'bragi-elixir)
 (require 'bragi-elisp)
 (require 'bragi-python-doc)
 (require 'bragi-python)
@@ -142,6 +148,7 @@
     (rust bragi--rust-ranges bragi--rust-text bragi--rust-to-markdown)
     (javascript bragi--javascript-ranges bragi--jsdoc-text
                 bragi--jsdoc-to-markdown)
+    (elixir bragi--elixir-ranges bragi--elixir-text bragi--elixir-to-markdown)
     (python bragi--python-ranges bragi--python-text bragi--python-to-markdown)
     (elisp bragi--elisp-ranges bragi--elisp-text bragi--elisp-to-markdown))
   "How the docstrings of each language are found, read and laid out.
@@ -166,16 +173,17 @@ PART is `ranges', `text' or `markdown'."
 (defun bragi--normalize (text &optional language)
   "Return TEXT as the Markdown a rendered docstring reads.
 
-LANGUAGE, `jvm', `scheme', `rust', `javascript', `elisp' or `python', is
-the syntax the buffer writes docstrings in (see `bragi--language').  With
-it, a Javadoc or KDoc comment is read as one however little syntax it uses
--- a KDoc of nothing but Markdown still has its `[references]' read as
-code -- a Scheme docstring is read as Texinfo only when it is written as
-Texinfo, a Rust one is read as Markdown, with the lines rustdoc compiles
-without showing and the links it resolves read the way it reads them, a
-JavaScript or TypeScript one has its `@param {Type} name' tags read as the
-sections an IDE shows, and a Python one has its field lists and its
-sections read as the headings and bullets an IDE shows.
+LANGUAGE, `jvm', `scheme', `rust', `javascript', `elixir', `elisp' or
+`python', is the syntax the buffer writes docstrings in (see
+`bragi--language').  With it, a Javadoc or KDoc comment is read as one
+however little syntax it uses -- a KDoc of nothing but Markdown still has
+its `[references]' read as code -- a Scheme docstring is read as Texinfo
+only when it is written as Texinfo, a Rust one is read as Markdown, with
+the lines rustdoc compiles without showing and the links it resolves read
+the way it reads them, a JavaScript or TypeScript one has its
+`@param {Type} name' tags read as the sections an IDE shows, an Elixir one
+is Markdown as ExDoc reads it, and a Python one has its field lists and
+its sections read as the headings and bullets an IDE shows.
 With no LANGUAGE the text itself decides, and anything else passes
 through.  The entities a server escaped are turned back into characters
 last, after the markup around them has been read, so that `&lt;T&gt;' is
@@ -186,7 +194,7 @@ a type and not a tag."
          ;; or Javadoc: a Javadoc comment has had its HTML read already, and
          ;; `@param' in a Python or Emacs Lisp docstring is an ordinary word.
          (own-markup (memq language
-                           '(jvm rust javascript comment elisp python)))
+                           '(jvm rust javascript elixir comment elisp python)))
          (texinfo (and (not own-markup) (bragi--texinfo-p text)))
          ;; A docstring is written in one syntax or the other, so the text
          ;; has to be asked whether it is Texinfo before it is asked whether
@@ -205,7 +213,8 @@ a type and not a tag."
                 ;; of languages whose code is already laid out is shorter than
                 ;; the one above by `jvm', on purpose.
                 (if (and (not (memq language
-                                    '(rust javascript comment elisp python)))
+                                    '(rust javascript elixir comment
+                                           elisp python)))
                          (or texinfo javadoc (string-match-p "^[ \t]*```" text)))
                   (bragi--break-code markdown)
                   markdown))))
@@ -651,10 +660,12 @@ scaffolding rustdoc hides.  A JSDoc comment in JavaScript or TypeScript is
 read the way an IDE reads it -- its `@param {Type} name', `@returns {Type}'
 and `@throws {Type}' blocks become the sections around a signature, each
 parameter with its type, and an `@example' is fenced as the code it is --
-and a Python docstring is read in the style its project writes it in --
-reST, Google or NumPy: its `:param x:' fields and its `Args:' sections
-become the headings and bullets an IDE shows, and a doctest is fenced as
-the session with the interpreter it is.
+an Elixir docstring is the Markdown its `@doc' and `@moduledoc' are
+written with, which is what ExDoc reads -- and a Python docstring is read
+in the style its project writes it in -- reST, Google or NumPy: its
+`:param x:' fields and its `Args:' sections become the headings and
+bullets an IDE shows, and a doctest is fenced as the session with the
+interpreter it is.
 
 An ordinary comment is read with the same reader: the `//', `/* */', `;'
 and `#' marks go, its Markdown, lists, `code' and headings are laid out,
@@ -704,6 +715,7 @@ groups -- `bragi-reading', `bragi-modes' and `bragi-faces' -- in one place."
                    yaml-mode-hook yaml-ts-mode-hook nix-mode-hook nix-ts-mode-hook
                    sh-mode-hook bash-ts-mode-hook dockerfile-mode-hook
                    dockerfile-ts-mode-hook python-mode-hook python-ts-mode-hook
+                   elixir-mode-hook elixir-ts-mode-hook
                    emacs-lisp-mode-hook lisp-interaction-mode-hook
                    emacs-lisp-ts-mode-hook)
   "The mode hooks `bragi-mode' turns itself on in.

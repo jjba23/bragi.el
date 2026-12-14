@@ -26,18 +26,34 @@
 
 ;; ====== Texinfo becomes Markdown ======
 
+(defconst bragi--texinfo-definitions
+  '("deffn" "deffnx" "defun" "defunx" "defmac" "defmacx" "defspec" "defspecx"
+    "defvar" "defvarx" "defopt" "defoptx" "defvr" "defvrx" "deftp" "deftpx"
+    "deftypefn" "deftypefnx" "deftypefun" "deftypefunx" "deftypevr"
+    "deftypevrx" "deftypevar" "deftypevarx" "deftypemethod"
+    "deftypemethodx" "deftypeop" "deftypeopx" "defcv" "defcvx" "defivar"
+    "defivarx" "defop" "defopx" "defmethod" "defmethodx")
+  "The Texinfo commands that begin a definition line.
+
+Every definition command of the Texinfo manual is here, with the `x'
+continuation each of them has: `@deffnx' is the second signature of the
+entry an `@deffn' opened, and `@deftypefnx' the second of a typed one.
+The line that follows any of them is a signature -- the category in
+braces, the name, the arguments -- which is the thing a docstring is
+read for.")
+
 (defconst bragi--texinfo-commands
-  '("code" "var" "samp" "example" "lisp" "smallexample" "smalllisp" "verbatim"
-    "deffn" "deffnx" "defun" "defmac" "defspec" "defvar" "defopt" "defvr" "deftp"
-    "deftypefn" "deftypefun" "deftypevr" "deftypemethod" "deftypevar"
-    "deftypeop" "emph" "dfn" "cite" "strong" "b" "i" "t" "r" "w" "sc"
-    "math" "acronym" "file" "command" "option" "env" "kbd" "key" "xref"
-    "ref" "pxref" "uref" "url" "indicateurl" "dots" "result" "print"
-    "error" "expansion" "point" "table" "itemize" "enumerate" "item"
-    "itemx" "heading" "subheading"
-    ;; Scribble, the Texinfo-like syntax Racket docstrings are written in.
-    "racket" "tt" "italic" "bold" "tech" "secref" "hash-lang" "literal"
-    "litchar")
+  (append
+   '("code" "var" "samp" "example" "lisp" "smallexample" "smalllisp"
+     "verbatim" "emph" "dfn" "cite" "strong" "b" "i" "t" "r" "w" "sc"
+     "math" "acronym" "file" "command" "option" "env" "kbd" "key" "xref"
+     "ref" "pxref" "uref" "url" "indicateurl" "dots" "result" "print"
+     "error" "expansion" "point" "table" "itemize" "enumerate" "item"
+     "itemx" "heading" "subheading"
+     ;; Scribble, the Texinfo-like syntax Racket docstrings are written in.
+     "racket" "tt" "italic" "bold" "tech" "secref" "hash-lang" "literal"
+     "litchar")
+   bragi--texinfo-definitions)
   "The commands that mark a docstring as Texinfo or Scribble.")
 
 (defconst bragi--texinfo-re
@@ -54,12 +70,6 @@ or a hyphen: `{@code x}' is Javadoc's inline tag, not Texinfo's
   "Return non-nil when TEXT is a Texinfo docstring."
   (let ((case-fold-search nil))
     (and (string-match-p bragi--texinfo-re text) t)))
-
-(defconst bragi--texinfo-definitions
-  '("deffn" "deffnx" "defun" "defmac" "defspec" "defvar" "defopt" "defvr"
-    "deftp" "deftypefn" "deftypefun" "deftypevr" "deftypemethod"
-    "deftypevar" "deftypeop")
-  "The Texinfo commands that begin a definition line.")
 
 (defun bragi--texinfo-definition-arguments (string)
   "Split STRING, the arguments of a Texinfo definition, into its parts.
@@ -294,6 +304,21 @@ spellings the Emacs manuals use for the same thing.")
   "itemize\\|enumerate\\|table"
   "The Texinfo commands that open a list, as an alternation.")
 
+(defun bragi--texinfo-marked (names mark)
+  "Return NAMES, the names of a `@table' entry, each written in MARK.
+
+NAMES is a list: an `@item' names one, and each `@itemx' under it names
+another.  A name already written in MARK -- an `@code{foo}' in a
+`@table @code', which the inline commands have turned into code -- is
+marked once, not twice."
+  (mapconcat
+   (lambda (one)
+     (if (or (string-empty-p one)
+             (string-match-p (if (string= mark "*") "\\*[^*]+\\*" "`") one))
+       one
+       (concat mark one mark)))
+   names ", "))
+
 (defun bragi--texinfo-to-markdown (text)
   "Turn the Texinfo in TEXT into Markdown, which `gfm-view-mode' can show.
 
@@ -312,6 +337,7 @@ guessed wrong."
         (list-open (concat "\\`[ \t]*@\\(" bragi--texinfo-list-blocks
                            "\\)\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'"))
         (number 0)
+        (names nil)
         (item nil)
         (out '()))
     ;; `@end enumerate' may be wrapped between the command and its name, and
@@ -333,15 +359,46 @@ guessed wrong."
                 text))
     (cl-labels
       ((flush-item ()
-                   (when item
-                     (let ((body (bragi--texinfo-inline
-                                  (string-trim (string-join (nreverse item) " ")))))
+                   (when (or names item)
+                     (let* ((entries (mapcar (lambda (one)
+                                               (bragi--texinfo-inline (string-trim one)))
+                                             names))
+                            (entry (string-join entries ", "))
+                            (body (bragi--texinfo-inline
+                                   (string-trim (string-join (nreverse item) " "))))
+                            ;; A `@table' entry is a name and what it means;
+                            ;; an `@itemize' one is the item's text, which
+                            ;; wraps and goes on.
+                            (definition (memq list-kind '(code variable definition)))
+                            (one (cond ((string-empty-p body) entry)
+                                       ((string-empty-p entry) body)
+                                       (definition (concat entry " — " body))
+                                       (t (concat entry " " body))))
+                            (rest (if (string-empty-p body) "" (concat " — " body))))
                        (push (pcase list-kind
-                                    ('number (cl-incf number) (format "%d. %s" number body))
-                                    ('code (format "- `%s`" body))
-                                    (_ (format "- %s" body)))
+                                    ('number (cl-incf number) (format "%d. %s" number one))
+                                    ;; The name of a `@code' or `@samp'
+                                    ;; table is code, and one already
+                                    ;; written as code is not written
+                                    ;; twice.
+                                    ('code (format "- %s"
+                                                   (if (string-empty-p entry)
+                                                     one
+                                                     (concat (bragi--texinfo-marked
+                                                              entries "`")
+                                                             rest))))
+                                    ;; A `@var' table's names are the
+                                    ;; variables the entries document.
+                                    ('variable (format "- %s"
+                                                       (if (string-empty-p entry)
+                                                         one
+                                                         (concat (bragi--texinfo-marked
+                                                                  entries "*")
+                                                                 rest))))
+                                    (_ (format "- %s" one)))
                              out))
-                     (setq item nil))))
+                     (setq names nil
+                           item nil))))
       (dolist (line (split-string (bragi--texinfo-join-commands
                                    (substring-no-properties text))
                                   "\n"))
@@ -359,9 +416,18 @@ guessed wrong."
            (let ((argument (match-string 2 line)))
              (setq list-kind (pcase (match-string 1 line)
                                     ("enumerate" 'number)
-                                    ("table" (if (and argument
-                                                      (string-match-p "@code" argument))
-                                               'code 'bullet))
+                                    ;; The argument of a `@table' is the
+                                    ;; command its item names are written
+                                    ;; with: `@code' and `@samp' are code,
+                                    ;; `@var' a variable, anything else a
+                                    ;; name to show as it is.
+                                    ("table" (cond ((null argument) 'definition)
+                                                   ((string-match-p
+                                                     "@code\\|@samp" argument)
+                                                    'code)
+                                                   ((string-match-p "@var" argument)
+                                                    'variable)
+                                                   (t 'definition)))
                                     (_ 'bullet))
                    ;; `@enumerate 0' begins at zero, and the counter is
                    ;; incremented before the first item is written.
@@ -373,12 +439,18 @@ guessed wrong."
            (flush-item)
            (setq list-kind nil))
           ((string-match "\\`[ \t]*@itemx?\\(?:[ \t]+\\(.*\\)\\)?[ \t]*\\'" line)
-           (flush-item)
-           (setq item (list (or (match-string 1 line) ""))))
-          ((and item
+           (let ((text (string-trim (or (match-string 1 line) "")))
+                 (another (string-match-p "@itemx" line)))
+             ;; `@itemx' is a second name for the entry the `@item' above
+             ;; it opened, not an entry of its own.
+             (if (and another (or names item))
+               (setq names (append names (list text)))
+               (flush-item)
+               (setq names (list text)))))
+          ((and (or names item)
                 (not (bragi--blank-p line))
                 (not (string-match-p "\\`[ \t]*@" line)))
-           ;; The text under a bare `@item' belongs to the item above it.
+           ;; The text under a bare `@item' belongs to the entry above it.
            (push line item))
           ((string-match "\\`[ \t]*@def[a-z]+\\(?:[ \t].*\\)?\\'" line)
            (flush-item)
@@ -441,8 +513,18 @@ character."
     text))
 
 (defconst bragi--scheme-definition-heads
-  '(define define* define-public define-syntax define-syntax-rule lambda)
-  "The Scheme forms whose body begins with a docstring.")
+  '((define . 1) (define* . 1) (define-public . 1) (define-public* . 1)
+    (define*-public . 1) (define-inlinable . 1) (define-syntax . 1)
+    (define-syntax-rule . 1) (define-macro . 1) (defmacro . 1)
+    (define-values . 1) (define/contract . 2)
+    (lambda . 1) (lambda* . 1))
+  "The Scheme forms whose body begins with a docstring, and what precedes it.
+
+A row is (HEAD . FORMS), and FORMS is how many expressions follow the head
+before the body does: the argument list of a `define', and the contract a
+Racket `define/contract' writes between its argument list and its body, so
+that a docstring is read where each of them puts one and not where a
+string is a value.")
 
 (defun bragi--scheme-head (list-start)
   "Return the symbol after the open paren at LIST-START, or nil."
@@ -457,13 +539,15 @@ character."
   "Return non-nil when the string at START is a Scheme docstring.
 
 A docstring is the first expression of a body: it follows the argument
-list of a `define', a `lambda' or a `define-syntax', with only whitespace
+list of a `define', a `lambda', a `define-syntax', the contract of a
+Racket `define/contract', and the heads beside them, with only whitespace
 and comments between them.  A string that is a value -- `(define x
 \"value\")', the argument of a call -- is not one."
   (let* ((state (save-excursion (syntax-ppss start)))
          (list-start (car (last (nth 9 state))))
-         (head (and list-start (bragi--scheme-head list-start))))
-    (and (memq head bragi--scheme-definition-heads)
+         (head (and list-start (bragi--scheme-head list-start)))
+         (forms (cdr (assq head bragi--scheme-definition-heads))))
+    (and forms
          (condition-case nil
            (save-excursion
              (goto-char (1+ list-start))
@@ -472,12 +556,17 @@ and comments between them.  A string that is a value -- `(define x
              (forward-sexp 1) ; the head symbol
              (forward-comment (point-max))
              (skip-chars-forward " \t\n")
-             ;; The argument list: a list, or for `lambda' also a symbol.
+             ;; The argument list: a list, or for a `lambda' also a symbol.
              (cond ((eql (char-after) ?\()
                     (forward-sexp 1))
-                   ((eq head 'lambda)
+                   ((memq head '(lambda lambda*))
                     (forward-sexp 1))
                    (t (signal 'scan-error nil)))
+             ;; What the head writes between the argument list and the body.
+             (dotimes (_ (1- forms))
+               (forward-comment (point-max))
+               (skip-chars-forward " \t\n")
+               (forward-sexp 1))
              (forward-comment (point-max))
              (skip-chars-forward " \t\n")
              (= (point) start))

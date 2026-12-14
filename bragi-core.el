@@ -77,18 +77,18 @@ does not fit and looks up the rest."
   :type 'natnum
   :group 'bragi-reading)
 
-(defcustom bragi-languages '(jvm scheme rust javascript elisp python)
+(defcustom bragi-languages '(jvm scheme rust javascript elixir elisp python)
   "The docstring syntaxes this renders.
 `jvm' is Java and Kotlin, `scheme' is Scheme and Guile, `rust' is Rust,
-`javascript' is JavaScript and TypeScript, `elisp' is Emacs Lisp, and
-`python' is Python.  A language left out is left as source, with its
-comments still read when `bragi-comments' says so.
+`javascript' is JavaScript and TypeScript, `elixir' is Elixir, `elisp' is
+Emacs Lisp, and `python' is Python.  A language left out is left as source,
+with its comments still read when `bragi-comments' says so.
 
 A language that writes no docstring is not here: YAML, Nix, a shell script
 and a Dockerfile write comments and nothing else, and are read through
 `bragi-comment-languages'."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
-              (const elisp) (const python))
+              (const elixir) (const elisp) (const python))
   :group 'bragi-reading)
 
 (defcustom bragi-comments t
@@ -104,7 +104,7 @@ documentation comment, which the docstring readers draw."
   :group 'bragi-reading)
 
 (defcustom bragi-comment-languages
-  '(jvm scheme rust javascript yaml nix shell dockerfile elisp python)
+  '(jvm scheme rust javascript elixir yaml nix shell dockerfile elisp python)
   "The languages whose ordinary comments are rendered.
 Only read when `bragi-comments' is non-nil; a language left out
 keeps its comments as source.  `yaml', `nix', `shell' and `dockerfile' are
@@ -112,8 +112,8 @@ here alone: a file of theirs holds comments and no docstring, so a `#' run
 in one is read as the prose it is, with the same layout a Python or Emacs
 Lisp comment gets."
   :type '(set (const jvm) (const scheme) (const rust) (const javascript)
-              (const yaml) (const nix) (const shell) (const dockerfile)
-              (const elisp) (const python))
+              (const elixir) (const yaml) (const nix) (const shell)
+              (const dockerfile) (const elisp) (const python))
   :group 'bragi-reading)
 
 (defconst bragi-signature-width 80
@@ -492,9 +492,9 @@ is left as it was written, because its blank lines are the code."
 
 It is `jvm' for Java and Kotlin, `scheme' for Scheme and Guile, `rust' for
 Rust, `javascript' for JavaScript and TypeScript, `yaml' for YAML, `nix'
-for Nix, `shell' for shell scripts, `dockerfile' for a Dockerfile, `elisp'
-for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
--- JSON, which `js-mode' also turns on -- has none."
+for Nix, `shell' for shell scripts, `dockerfile' for a Dockerfile, `elixir'
+for Elixir, `elisp' for Emacs Lisp, and `python' for Python.  A buffer that
+writes no docstring -- JSON, which `js-mode' also turns on -- has none."
   (cond ((derived-mode-p 'js-json-mode 'json-mode 'json-ts-mode)
          nil)
         ((derived-mode-p 'java-mode 'java-ts-mode 'kotlin-mode 'kotlin-ts-mode)
@@ -516,6 +516,8 @@ for Emacs Lisp, and `python' for Python.  A buffer that writes no docstring
          'dockerfile)
         ((derived-mode-p 'python-mode 'python-ts-mode)
          'python)
+        ((derived-mode-p 'elixir-mode 'elixir-ts-mode)
+         'elixir)
         ((derived-mode-p 'emacs-lisp-mode 'lisp-interaction-mode
                          'emacs-lisp-ts-mode)
          'elisp)))

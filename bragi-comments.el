@@ -12,8 +12,8 @@
 ;; the same syntaxes the docstrings are: a `//' or `/* */' comment in Java,
 ;; Kotlin, Rust, JavaScript or TypeScript is Markdown already (and a Javadoc
 ;; or rustdoc tag in it still means what it means), and a Scheme `;', a
-;; Python `#', or the `#' a YAML, Nix, shell or Dockerfile file is written
-;; with, is prose, where `@' is an ordinary character.
+;; Python or Elixir `#', or the `#' a YAML, Nix, shell or Dockerfile file is
+;; written with, is prose, where `@' is an ordinary character.
 ;;
 ;; This reads them: the marks of a run of line comments go and the paragraphs
 ;; they make are laid out, a Scheme or Emacs Lisp line of three semicolons is
@@ -40,6 +40,7 @@
     (nix :line "#" :open "/*" :close "*/")
     (scheme :line ";" :open "#|" :close "|#")
     (python :line "#")
+    (elixir :line "#")
     (shell :line "#")
     (yaml :line "#")
     (dockerfile :line "#")
@@ -161,11 +162,11 @@ a region -- and is worked out from the buffer when it is not given."
 (defun bragi--comment-reader (language)
   "Return the reader for an ordinary comment in LANGUAGE.
 A JVM, Rust or JavaScript comment is read the way that language's
-documentation is, and a Scheme, Emacs Lisp, Python, YAML, Nix, Shell or
-Dockerfile one as plain prose, where Texinfo's `@' and JSDoc's `@param'
+documentation is, and a Scheme, Emacs Lisp, Python, Elixir, YAML, Nix, Shell
+or Dockerfile one as plain prose, where Texinfo's `@' and JSDoc's `@param'
 are ordinary characters."
   (if (memq language
-            '(scheme elisp python javascript yaml nix shell dockerfile))
+            '(scheme elisp python elixir javascript yaml nix shell dockerfile))
     'comment
     language))
 

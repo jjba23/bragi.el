@@ -1,6 +1,6 @@
 # The readers
 
-Bragi knows seven syntaxes, and each one is a file of its own that answers
+Bragi knows eight syntaxes, and each one is a file of its own that answers
 three questions: *where* is the documentation in a buffer, *what text* does
 the source write of it, and *what Markdown* does that text read as.  The
 answers are a row in `bragi--readers`, and the pass in
@@ -15,7 +15,7 @@ flowchart LR
 
     subgraph canvas ["[ bragi :: the reader table ]"]
         L["bragi--language"] --> T{"a row of<br/>bragi--readers?"}
-        T -- "jvm, scheme, rust,<br/>javascript, python, elisp" --> R1["ranges<br/>where the docstrings are"]
+        T -- "jvm, scheme, rust, javascript,<br/>elixir, python, elisp" --> R1["ranges<br/>where the docstrings are"]
         T -- "yaml, nix, shell,<br/>dockerfile" --> R2["bragi-comments.el<br/>every comment is prose"]
         T -- no row --> R3["left as source"]
         R1 --> R4["text<br/>what the source writes"]
@@ -63,16 +63,24 @@ comments between them.  `bragi--scheme-docstring-p` asks the syntax tree of
 the buffer whether the list a string sits in is one of those heads and whether
 the string is the first form after the head and its arguments; `(define x
 "value")` and the argument of a call are not docstrings, and are left alone.
-The text is the string with its quotes off and its escapes read (`\n`, `\t`,
-`\x41;` and the rest).
+A head is a row of `bragi--scheme-definition-heads`, which also says how many
+forms the head writes before its body: one for a `define`, a
+`define-syntax-rule` or a `lambda*`, and two for a Racket `define/contract`,
+whose contract comes between its argument list and its body.  The text is the
+string with its quotes off and its escapes read (`\n`, `\t`, `\x41;` and the
+rest).
 
 The reading is Texinfo when the text is written as Texinfo, and Scribble is
-read with it: `@deffn` and its neighbours become a signature, `@itemize`,
-`@enumerate` and `@table` a list, `@example` and its neighbours a fenced block
-of Scheme, `@code`/`@var`/`@r`/`@emph` the markup they stand for, and
-`@racket[f]` the code Scribble marks.  A command split over two lines is
-joined before it is read, and a command nobody knows is left as it is
-written, which is kinder than guessing.
+read with it: every `@def...` command of the manual begins a signature --
+`@deffn` and `@defmethod`, `@deftypefn` and the `x` continuation each of them
+has -- while `@itemize`, `@enumerate` and `@table` become a list, `@example`
+and its neighbours a fenced block of Scheme, `@code`/`@var`/`@r`/`@emph` the
+markup they stand for, and `@racket[f]` the code Scribble marks.  The
+argument of a `@table` says what its names are -- `@code` and `@samp` mark
+them as code, `@var` as variables -- and an `@itemx` is a second name for the
+entry its `@item` opened.  A command split over two lines is joined before it
+is read, and a command nobody knows is left as it is written, which is kinder
+than guessing.
 
 ## Rust: a doc comment, as rustdoc reads it
 
@@ -106,6 +114,25 @@ above it; `{@link Foo|label}` is the code it marks; a modifier such as
 and a tag nobody wrote a reader for still gets a section, so no `@tag` is
 left standing in the prose.  A line of an example that begins with `@` is
 code, not a tag.
+
+## Elixir: the string an attribute is written with
+
+An Elixir file does not document with a comment: it documents with an
+attribute whose value is a string.  `@moduledoc` documents the module, `@doc`
+the function or macro below it and `@typedoc` a type, and the string is a
+heredoc, because a documentation is longer than a line.  A range is the
+attribute and its string, so that the `@doc` a reader wrote is drawn with the
+documentation it carries rather than left above it; a `@doc` written inside a
+string or a comment documents nothing, and neither does `@doc false`.
+
+The text is the string without its quotes, with the escapes Elixir reads
+decoded (`\n`, `\t`, `\"` and the rest -- Markdown's own escapes are left to
+Markdown) and with the indentation the lines share taken off, which is what
+Elixir itself does with a heredoc.  What is left is Markdown, and ExDoc reads
+the same dialect `gfm-view-mode` lays out: `##` headings, bullet lists, code
+indented by four spaces with the `iex>` prompt of a session in it, and inline
+code in backticks.  So the reader finds the string and hands its text over as
+it is, which is the whole of what an Elixir docstring needs.
 
 ## Python: a docstring, and the reST in it
 

@@ -46,6 +46,7 @@
     "bragi-javadoc.el"
     "bragi-rust.el"
     "bragi-jsdoc.el"
+    "bragi-elixir.el"
     "bragi-elisp.el"
     "bragi-python-doc.el"
     "bragi-python.el"

@@ -80,6 +80,15 @@ open such a buffer skip instead."
        (progn (require 'treesit nil t)
          (treesit-language-available-p language))))
 
+(defun bragi-test--elixir-ready-p ()
+  "Return non-nil when an Elixir buffer can be opened here.
+
+`elixir-ts-mode' is Emacs's own since 30.1, and it parses with the Elixir
+grammar, which is not installed everywhere; a machine without it skips
+these tests rather than answering the question an Emacs asks before it
+installs one."
+  (bragi-test--grammar-ready-p 'elixir-ts-mode 'elixir))
+
 (defun bragi-test--overlays ()
   "Return how many rendered docstrings this buffer has."
   (length (cl-remove-if-not (lambda (overlay) (overlay-get overlay 'bragi))
@@ -668,6 +677,71 @@ nobody reads the file they drift in."
   ;; A command whose brace was never closed is closed at the end of its line.
   (should (equal (bragi--normalize "Pass @code{foo." 'scheme)
                  "Pass `foo.`")))
+
+(ert-deftest bragi/every-texinfo-definition-command-is-a-signature ()
+  "A `@defmethod' or a `@deftypefnx' begins a signature, as `@deffn' does."
+  (should (equal (bragi--normalize
+                  "@defmethod {Generic Function} area ((shape <circle>))\n@end defmethod"
+                  'scheme)
+                 "*Generic Function* **`area`** ((shape <circle>))"))
+  (should (equal (bragi--normalize
+                  (concat "@deftypefn {C Function} int foo (int a)\n"
+                          "@deftypefnx {C Function} int foo (int a, int b)\n"
+                          "@end deftypefn")
+                  'scheme)
+                 (concat "*C Function* **`int`** foo (int a)\n"
+                         "*C Function* **`int`** foo (int a, int b)")))
+  ;; A docstring that writes nothing but a `@defivar' is Texinfo too.
+  (should (bragi--texinfo-p "@defivar Foo bar\nThe bar of a Foo."))
+  (should (equal (bragi--normalize
+                  "@defivar Foo bar\nThe bar of a Foo.\n@end defivar"
+                  'scheme)
+                 "**`Foo`** bar\nThe bar of a Foo.")))
+
+(ert-deftest bragi/a-texinfo-table-marks-the-names-it-holds ()
+  "A `@table @code' entry is a name and what it means, not one code run."
+  (should (equal (bragi--normalize
+                  "@table @code\n@item car\n@itemx cdr\nReturn the pair.\n@end table"
+                  'scheme)
+                 "- `car`, `cdr` — Return the pair."))
+  (should (equal (bragi--normalize
+                  "@table @var\n@item width\nHow wide.\n@end table"
+                  'scheme)
+                 "- *width* — How wide."))
+  (should (equal (bragi--normalize
+                  "@table @asis\n@item foo\nSays foo.\n@end table"
+                  'scheme)
+                 "- foo — Says foo."))
+  ;; A name already written as code is marked once, not twice.
+  (should (equal (bragi--normalize
+                  "@table @code\n@item @code{bar}\nSays bar.\n@end table"
+                  'scheme)
+                 "- `bar` — Says bar.")))
+
+(ert-deftest bragi/more-scheme-forms-carry-a-docstring ()
+  "The forms that write a docstring first in a body, and the contract's place."
+  (dolist (text '("(define/contract (f x) (-> integer? integer?)\n  \"Doc.\"\n  x)\n"
+                  "(define-syntax-rule (swap! x y)\n  \"Doc.\"\n  (let ((t x)) x))\n"
+                  "(define-inlinable (foo x)\n  \"Doc.\"\n  x)\n"
+                  "(define-macro (foo x)\n  \"Doc.\"\n  x)\n"
+                  "(define f (lambda* (x #:key y)\n  \"Doc.\"\n  x))\n"
+                  "(define-values (a b)\n  \"Doc.\"\n  (values 1 2))\n"
+                  "(define-public* (foo x)\n  \"Doc.\"\n  x)\n"
+                  "(define*-public (foo x)\n  \"Doc.\"\n  x)\n"))
+    (with-temp-buffer
+      (scheme-mode)
+      (insert text)
+      (should (= 1 (length (bragi--scheme-ranges (point-min) (point-max))))))))
+
+(ert-deftest bragi/the-contract-of-a-define-is-not-a-docstring ()
+  "A `define/contract' writes its contract before the body, not a docstring."
+  (dolist (text (list "(define/contract x integer? \"a value\" 1)\n"
+                      (concat "(define/contract (f x) (-> integer? integer?)\n"
+                              "  (foo)\n  \"not a docstring\")\n")))
+    (with-temp-buffer
+      (scheme-mode)
+      (insert text)
+      (should-not (bragi--scheme-ranges (point-min) (point-max))))))
 
 (ert-deftest bragi/the-mode-follows-rust-too ()
   (skip-unless (bragi-test--rust-ready-p))
@@ -1268,6 +1342,122 @@ nobody reads the file they drift in."
       (should-not (string-match-p "Parameters" display)))))
 
 ;;
+;; ====== Elixir ======
+;;
+
+(ert-deftest bragi/an-elixir-docstring-is-the-string-its-attribute-is-written-with ()
+  "A `@moduledoc' and a `@doc' are found, and their text is what they hold."
+  (skip-unless (bragi-test--elixir-ready-p))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (insert (concat "defmodule Greeter do\n"
+                    "  @moduledoc \"\"\"\n  A verse at the door.\n  \"\"\"\n\n"
+                    "  @doc \"\"\"\n  Say one verse to `name`.\n\n"
+                    "      iex> greet(\"Bragi\")\n      \"Hail, Bragi!\"\n  \"\"\"\n"
+                    "  def greet(name), do: name\nend\n"))
+    (let ((ranges (bragi--elixir-ranges (point-min) (point-max))))
+      (should (= 2 (length ranges)))
+      (should (equal (bragi--elixir-text (car (nth 0 ranges)) (cdr (nth 0 ranges)))
+                     "A verse at the door."))
+      (let ((text (bragi--elixir-text (car (nth 1 ranges)) (cdr (nth 1 ranges)))))
+        (should (string-match-p "\\`Say one verse to `name`\\." text))
+        ;; The code under the paragraph keeps the indentation it was written
+        ;; with: four spaces is a code block to Markdown, which is the whole
+        ;; of what an Elixir docstring has to say about code.
+        (should (string-match-p "^    iex> greet(\"Bragi\")$" text))
+        (should (string-match-p "^    \"Hail, Bragi!\"$" text))))))
+
+(ert-deftest bragi/a-doc-in-a-string-or-a-comment-is-not-a-docstring ()
+  "An attribute is documentation where it is code, and only there."
+  (skip-unless (bragi-test--elixir-ready-p))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (insert (concat "# @doc \"\"\"\n# Not a docstring, a comment.\n# \"\"\"\n"
+                    "x = \"@doc \\\"\\\"\\\"\"\n"
+                    "@doc false\n"
+                    "def secret, do: :ok\n"))
+    (should-not (bragi--elixir-ranges (point-min) (point-max)))))
+
+(ert-deftest bragi/an-elixir-doc-is-read-in-every-form-it-is-written-in ()
+  "A one-line string, a parenthesised attribute and a sigil are docstrings too."
+  (skip-unless (bragi-test--elixir-ready-p))
+  (dolist (case '(("@doc \"One verse.\"\ndef f, do: :ok\n" "One verse.")
+                  ("@doc(\"One verse.\")\ndef f, do: :ok\n" "One verse.")
+                  ("@doc ~S\"\"\"\nOne verse.\n\"\"\"\ndef f, do: :ok\n" "One verse.")
+                  ("@typedoc \"\"\"\nA type.\n\"\"\"\n@type t :: atom\n" "A type.")))
+    (with-temp-buffer
+      (elixir-ts-mode)
+      (insert (car case))
+      (let ((ranges (bragi--elixir-ranges (point-min) (point-max))))
+        (should (= 1 (length ranges)))
+        (should (equal (bragi--elixir-text (car (car ranges)) (cdr (car ranges)))
+                       (cadr case)))))))
+
+(ert-deftest bragi/a-doc-written-in-the-prose-is-not-an-attribute ()
+  "The `@doc' a heredoc holds is the text of a string, in a comment or not."
+  (skip-unless (bragi-test--elixir-ready-p))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (insert (concat "@doc \"\"\"\nAn @doc written in the prose is not one.\n\"\"\"\n"
+                    "def f, do: :ok\n"))
+    (should (= 1 (length (bragi--elixir-ranges (point-min) (point-max)))))))
+
+(ert-deftest bragi/an-elixir-docstring-is-markdown-as-exdoc-reads-it ()
+  "An Elixir docstring is Markdown already, and is handed over as it is."
+  (let ((markdown (bragi--normalize
+                   (concat "Say hi.\n\n## Examples\n\n"
+                           "    iex> hi()\n    :ok\n")
+                   'elixir)))
+    (should (equal markdown
+                   (concat "Say hi.\n\n## Examples\n\n"
+                           "    iex> hi()\n    :ok\n"))))
+  ;; A Texinfo command in an Elixir docstring is the word it is, not markup.
+  (should (equal (bragi--normalize "Pass @code{x}." 'elixir) "Pass @code{x}.")))
+
+(ert-deftest bragi/an-elixir-docstring-is-drawn-in-place ()
+  (skip-unless (and (bragi-test--elixir-ready-p)
+                    (bragi-test--markdown-ready-p)))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (insert (concat "defmodule Greeter do\n"
+                    "  @doc \"\"\"\n  Say one verse.\n\n  ## Parameters\n\n"
+                    "    * `name` - who the verse is for\n  \"\"\"\n"
+                    "  def greet(name), do: name\nend\n"))
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Say one verse" display))
+      (should (string-match-p "Parameters" display))
+      (should-not (string-match-p "@doc" display))
+      (should (eq (get-text-property (string-match "Parameters" display)
+                                     'face display)
+                  'bragi-heading))
+      (should (eq (get-text-property (string-match "Say" display) 'face display)
+                  'bragi-prose)))))
+
+(ert-deftest bragi/the-mode-follows-elixir-too ()
+  (skip-unless (bragi-test--elixir-ready-p))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (should (eq (bragi--language) 'elixir))
+    (should bragi-mode)))
+
+(ert-deftest bragi/an-elixir-comment-is-prose ()
+  "A `#' comment in an Elixir file is read with the reader of prose."
+  (skip-unless (bragi-test--elixir-ready-p))
+  (with-temp-buffer
+    (elixir-ts-mode)
+    (insert "# The skald at the door.\n#\n# One verse per guest.\n\ndef f, do: :ok\n")
+    (should (equal (mapcar (lambda (range)
+                             (bragi--comment-text (car range) (cdr range) 'elixir))
+                           (bragi--comment-ranges (point-min) (point-max) 'elixir))
+                   '("The skald at the door.\n\nOne verse per guest.")))))
+
 ;; ====== The languages that write comments and nothing else ======
 ;;
 ;; A YAML, Nix, shell or Dockerfile file has no docstring to read: its
