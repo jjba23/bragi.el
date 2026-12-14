@@ -50,10 +50,15 @@ the documentation than the syntax around it.
 #+attr_html: :width 960 :alt An Emacs frame showing a Python docstring drawn as documentation, its source while point is in it, the mode turned off and on, a Javadoc comment and an Emacs Lisp docstring
 [[file:doc/demo.gif]]
 
-One recording, three files: a Python docstring with =Args:=, =Returns:= and
+One recording, four files: a Python docstring with =Args:=, =Returns:= and
 =Raises:= drawn in place; the same docstring showing its source while point is
-inside it; the mode turned off and on again; a Javadoc comment and an Emacs Lisp
-docstring, each read the way its own tool reads it.
+inside it; the mode turned off and on again; then a Javadoc comment, an Elixir
+~@doc~ and an Emacs Lisp docstring, each read the way its own tool reads it.
+
+The recording is a script in the tree. =doc/demo/record.sh= records
+=doc/demo/init.el= -- the frame, the palette it is drawn in and the order the
+files are shown in -- in a headless Wayland output, so what the picture shows
+is this checkout, and it can be made again.
 
 ** What each syntax becomes
 

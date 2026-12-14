@@ -5,6 +5,28 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.8.1 (2026-12-14)
+
+*** Changed
+
+- *The README's recording is a script in the tree.* `doc/demo/record.sh`
+  records `doc/demo/init.el` -- the frame, the palette it is drawn in, and the
+  order the four files are shown in -- in a headless Wayland output: `cage`
+  is the compositor, `wf-recorder` the capture, `ffmpeg` the GIF.  What the
+  README shows is then this checkout rather than a picture of it, and a
+  renderer that changes is a recording that can be made again.  The three
+  files it shows and the fourth it now ends on -- a Python docstring, a
+  Javadoc comment, an Elixir `@doc` and an Emacs Lisp docstring -- are in
+  `doc/demo/` with it.
+
+- *The recording is shorter, and reads more quietly.* It runs eleven seconds
+  rather than seventeen, at eighteen frames a second rather than twelve: the
+  holds are shorter and the motion is smoother, and the frame it opens on is
+  painted before the capture starts rather than black.  The demonstration's
+  palette is its own -- a muted blue for a heading, a soft green for code, a
+  sand for emphasis, the prose near the page -- so what a reader looks at is
+  the documentation being drawn rather than the colours it inherits.
+
 ** v1.8.0 (2026-12-14)
 
 *** Added
