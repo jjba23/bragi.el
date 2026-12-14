@@ -356,7 +356,10 @@ with may be the anonymous token the mark is written with -- the `//' of a
 Rust comment is two of them -- so the question is asked of the nearest
 named node above it.  A buffer no parser reads is left to the
 syntax-table questions its caller has already asked; a `yaml-mode' buffer,
-which has no parser, is asked about its block literals instead."
+which has no parser, is asked about its block literals instead.
+
+LANGUAGE, when given, is the syntax of the buffer, which is what says that
+a `yaml' buffer is the one whose block literals are asked about."
   (and (not (and (eq language 'yaml) (bragi--yaml-block-literal-p start)))
        (if (and (fboundp 'treesit-node-at) (treesit-parser-list))
          (let ((node (treesit-node-at start)))

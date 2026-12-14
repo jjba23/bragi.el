@@ -5,6 +5,15 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.10.1 (2026-12-14)
+
+*** Fixed
+
+- *The docstring of `bragi--comment-mark-p` names its LANGUAGE.* The optional
+  argument the `yaml-mode` block literal fix added was not named in the
+  docstring, and checkdoc -- the half of the lint gate that reads the
+  docstrings -- said so.  The docstring names it.
+
 ** v1.10.0 (2026-12-14)
 
 *** Added
