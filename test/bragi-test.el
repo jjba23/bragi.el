@@ -31,7 +31,8 @@
 ;; `package-install' and every other way of having them on `load-path' work
 ;; as well, and a test whose mode or grammar is missing skips itself.
 (dolist (name '("markdown-mode" "yaml-mode" "nix-ts-mode"))
-  (let ((build (expand-file-name name "~/.emacs.d/elpaca/builds")))
+  (let ((build (expand-file-name name (expand-file-name "elpaca/builds"
+                                                        user-emacs-directory))))
     (when (file-directory-p build)
       (add-to-list 'load-path build))))
 

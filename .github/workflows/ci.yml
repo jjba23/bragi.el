@@ -113,7 +113,7 @@ jobs:
           # which a non-interactive apt can leave unset.
           command -v guile >/dev/null || \
             sudo ln -s "$(command -v guile-3.0)" /usr/local/bin/guile
-      - uses: jjba23/sift@v1.40.5
+      - uses: jjba23/sift@v1.46.3
         with:
           # `ci' is the two questions `maak sift' asks: is the tree formatted
           # the way `sift.yaml' says, and is it clean.  The findings come back

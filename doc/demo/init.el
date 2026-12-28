@@ -1,4 +1,4 @@
-;;; init.el --- the frame the README's recording is made on -*- lexical-binding: t -*-
+;;; init.el --- The frame the README's recording is made on -*- lexical-binding: t -*-
 
 ;; SPDX-License-Identifier: MIT
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
@@ -55,7 +55,9 @@ emphasis, and the prose left close to the page.")
 ;; machine installs it however it installs it: the Elpaca build is looked
 ;; for when it is there, and a `load-path' that already holds it needs
 ;; nothing.
-(let ((build (expand-file-name "markdown-mode" "~/.emacs.d/elpaca/builds")))
+(let ((build (expand-file-name "markdown-mode"
+                               (expand-file-name "elpaca/builds"
+                                                 user-emacs-directory))))
   (when (file-directory-p build)
     (add-to-list 'load-path build)))
 

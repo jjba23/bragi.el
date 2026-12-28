@@ -47,3 +47,12 @@ exclude-checkers:
   # and the commentary into headings, which is not a comment level this
   # package reads as one.
   - comment-semicolons
+
+  # The four rules that read a file as a package of its own.  `scripts/lint.el`
+  # is a script, `test/bragi-test.el` and the demo under `doc/demo/` are not
+  # packages: none of them needs a `;; URL:` header, a version, or a `provide`
+  # that matches its file name.
+  - package-url
+  - package-keywords
+  - package-version
+  - provide-mismatch

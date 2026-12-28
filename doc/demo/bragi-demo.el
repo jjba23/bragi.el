@@ -1,5 +1,15 @@
 ;;; bragi-demo.el --- The skald at the door  -*- lexical-binding: t -*-
 
+;; SPDX-License-Identifier: MIT
+;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
+
+;;; Commentary:
+
+;; The file the README's recording opens: a greeting whose docstring is the
+;; documentation bragi draws, so that there is something to draw.
+
+;;; Code:
+
 ;;; The verse
 
 (defvar bragi-demo-hall "Valhöll"
