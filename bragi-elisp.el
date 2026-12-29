@@ -81,7 +81,22 @@ keyword and the string it names, so a rendering replaces both."
                        ":doc"))
            (let ((value (bragi--elisp-element form (1+ index))))
              (if (and value (eql (char-after (car value)) ?\"))
-               (setq found (cons (car element) (cdr value)))
+               (progn
+                 (setq found (cons (car element) (cdr value)))
+                 ;; A `)' that closes the form on the line of the string,
+                 ;; with nothing else after it, is taken into the range: a
+                 ;; rendering replaces the line up to its end, and the
+                 ;; parenthesis is not documentation.
+                 (save-excursion
+                   (goto-char (cdr found))
+                   (skip-chars-forward " \t")
+                   (let ((close (point)))
+                     (while (and (< (point) (point-max))
+                                 (eql (char-after) ?\)))
+                       (forward-char 1)
+                       (skip-chars-forward " \t"))
+                     (when (and (> (point) close) (eolp))
+                       (setq found (cons (car found) (point)))))))
                (setq going nil))))
           (t (setq index (1+ index))))))
     found))
@@ -134,8 +149,7 @@ keymap that does not exist here is left as it was read."
                    ;; A `defvar-keymap' range begins with its `:doc'
                    ;; keyword, and the string it names is the one to read.
                    (if (eq value :doc)
-                     (let ((at (string-match "\\`:doc\\b" raw)))
-                       (car (read-from-string raw (+ at 4))))
+                     (car (read-from-string raw (length ":doc")))
                      value))
                  (error (substring raw 1 -1)))))
     (condition-case nil

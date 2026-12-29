@@ -188,9 +188,10 @@ where the expression is: the first string of a module has no code above it,
 and a string under the header of a `def` or a `class` is that body's first
 statement; a string after the header's colon on the same line is too.  Python
 joins the string literals written against each other into the one value, and a
-long one is wrapped in parentheses, so the expression is all those literals
-and the parentheses around them.  A `b` or `f` string is not documentation,
-and neither is a string an operator follows.
+long one is wrapped in parentheses -- after the header's colon or on lines of
+its own -- so the expression is all those literals and the parentheses around
+them.  A `b` or `f` string is not documentation, and neither is a string an
+operator follows.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"darkMode": true, "fontFamily": "monospace", "fontSize": "13px", "background": "#0d1117", "mainBkg": "#0d1117", "primaryColor": "#161b22", "primaryTextColor": "#c9d1d9", "primaryBorderColor": "#30363d", "secondaryColor": "#0d1117", "tertiaryColor": "#0d1117", "lineColor": "#8b949e", "textColor": "#c9d1d9", "edgeLabelBackground": "#0d1117", "clusterBkg": "#0d1117", "clusterBorder": "#30363d"}, "flowchart": {"wrappingWidth": 420, "nodeSpacing": 18, "rankSpacing": 26}}}%%

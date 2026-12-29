@@ -5,6 +5,47 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.11.1 (2026-12-29)
+
+*** Fixed
+
+- *A `defvar-keymap` whose `:doc` string ends its line with a closing `)` is
+  drawn.* The range of a keymap docstring ended at the string, and the `)` that
+  closed the form on that line followed it, so `bragi--draw` took the line for
+  code after the docstring and left nine such keymaps as source.  The range now
+  takes the closing parentheses with it when nothing else follows them on the
+  line; all 161 `:doc` ranges of the machine's installed Emacs Lisp packages
+  meet the conditions a rendering is drawn under.
+
+- *A parenthesized Python docstring opens a block when its `(` is on a header
+  line, when a comment follows it, or when it stands on a line of its own.*
+  `def f(): (` and a header wrapped over lines whose closing line ends `): (`
+  were missed, and so was `(  # note` and a `(` line under a comment line.
+  `bragi--python-opens-before` now reads the code of the line above, skipping
+  blank and comment lines, and takes the `(` that ends it; a comment after the
+  code of a line is no part of it, and `bragi--python-header-before-colon-p`
+  gathers a header wrapped over lines before the colon on the expression's
+  line.
+
+- *A dictionary value after a colon no longer walks the lines above it.*
+  `bragi--python-header-before-colon-p` gathered a hundred lines for every
+  string after a colon while it looked for the end of a wrapped header, so a
+  file of dictionaries took 9.4 seconds to find no docstring at all.  An
+  opener still unclosed before the colon is refused at once, and
+  `packaging/licenses/_spdx.py` now takes 0.08 seconds.
+
+- *The Python reader still finds every docstring CPython's `ast` module finds
+  in the machine's standard library.* The 1,304 files give the same 12,368
+  docstrings as before, with no difference in any file, and the whole
+  standard library is read, drawn and checked in about 25 seconds with no
+  error.
+
+*** Changed
+
+- *The suite is a hundred and fifty-seven tests.* One more reads the
+  parenthesized Python docstring whose opener is on a header line or beside a
+  comment; the keymap-doc and non-docstring tests gained their boundary cases.
+
 ** v1.11.0 (2026-12-29)
 
 *** Added
@@ -19,9 +60,9 @@ All notable changes to this project will be documented in this file.
 
 - *A `defvar-keymap` is read by its `:doc` string.* The documentation of a
   keymap is the value of a `:doc` keyword rather than a string after the
-  name, and a `defvar-keymap` now draws it where it is written: two in
-  Magit's `git-commit.el` and 161 across the machine's installed Emacs Lisp
-  packages.
+  name, and a `defvar-keymap` now finds it: two in Magit's `git-commit.el`
+  and 161 across the machine's installed Emacs Lisp packages, all drawn in
+  1.11.1.
 
 *** Fixed
 
@@ -49,11 +90,11 @@ All notable changes to this project will be documented in this file.
 *** Changed
 
 - *The suite is a hundred and fifty-six tests.* Seven of them are these
-  fixes: the Rust marker inside a string and a comment, the joined and
-  parenthesized Python docstrings, the strings that are not docstrings, the
-  value strings of `defvar`, the keymap doc that is read and the one that is
-  drawn in place; the Python tests also read a header with a trailing
-  comment.  The README names the suite's count again.
+  fixes: the Rust marker inside a string and a comment, the joined Python
+  docstring, the raw string among the pieces, the strings that are not
+  docstrings, the value strings of `defvar`, the keymap doc that is read and
+  the one that is drawn in place; the Python tests also read a header with a
+  trailing comment.  The README names the suite's count again.
 
 - *The readers were read against the machine's own sources again.* 1,027
   Emacs Lisp files with 40,938 overlays, 1,304 Python files with 30,304

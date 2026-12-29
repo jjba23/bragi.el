@@ -828,33 +828,43 @@ nobody reads the file they drift in."
                     "(defvar-keymap baz-map\n"
                     "  :doc (concat \"Not \" \"a string.\")\n"
                     "  \"c\" #'baz)\n\n"
+                    "(defvar-keymap close-map\n"
+                    "  :doc \"Keys closed.\")\n\n"
                     "(defvar-keymap plain-map\n"
                     "  \"d\" #'plain)\n"))
     (let ((ranges (bragi--elisp-ranges (point-min) (point-max))))
-      (should (= 2 (length ranges)))
+      (should (= 3 (length ranges)))
       (should (equal (mapcar (lambda (range)
                                (bragi--elisp-text (car range) (cdr range)))
                              ranges)
-                     '("Keys for foo." "Keys for bar.")))
+                     '("Keys for foo." "Keys for bar." "Keys closed.")))
       (should (equal (buffer-substring-no-properties
                       (car (car ranges)) (cdr (car ranges)))
-                     ":doc \"Keys for foo.\"")))))
+                     ":doc \"Keys for foo.\""))
+      (should (equal (buffer-substring-no-properties
+                      (car (nth 2 ranges)) (cdr (nth 2 ranges)))
+                     ":doc \"Keys closed.\")")))))
 
 (ert-deftest bragi/an-elisp-keymap-doc-is-drawn-in-place ()
   (skip-unless (bragi-test--markdown-ready-p))
   (with-temp-buffer
     (emacs-lisp-mode)
-    (insert "(defvar-keymap foo-map\n  :doc \"Keys for foo.\"\n  \"a\" #'foo)\n")
+    (insert (concat "(defvar-keymap foo-map\n  :doc \"Keys for foo.\"\n  \"a\" #'foo)\n\n"
+                    "(defvar-keymap bar-map\n  :doc \"Keys for bar.\")\n"))
     (goto-char (point-max))
     (bragi-mode 1)
     (bragi--fontify (point-min) (point-max))
-    (should (= 1 (bragi-test--overlays)))
-    (let ((display (overlay-get (cl-find-if
-                                 (lambda (overlay) (overlay-get overlay 'bragi))
-                                 (overlays-in (point-min) (point-max)))
-                                'display)))
-      (should (string-match-p "Keys for foo" display))
-      (should-not (string-match-p ":doc" display)))))
+    (should (= 2 (bragi-test--overlays)))
+    (let ((displays (mapcar (lambda (overlay) (or (overlay-get overlay 'display) ""))
+                            (cl-remove-if-not
+                             (lambda (overlay) (overlay-get overlay 'bragi))
+                             (overlays-in (point-min) (point-max))))))
+      (should (cl-some (lambda (display) (string-match-p "Keys for foo" display))
+                       displays))
+      (should (cl-some (lambda (display) (string-match-p "Keys for bar" display))
+                       displays))
+      (should-not (cl-some (lambda (display) (string-match-p ":doc" display))
+                           displays)))))
 
 (ert-deftest bragi/an-elisp-docstring-is-read-as-a-string ()
   (with-temp-buffer
@@ -1121,6 +1131,21 @@ nobody reads the file they drift in."
       (insert text)
       (should (= 1 (length (bragi--python-ranges (point-min) (point-max))))))))
 
+(ert-deftest bragi/a-python-parenthesized-docstring-opens-a-block ()
+  "A parenthesized docstring is read when its opener is on a header line."
+  (dolist (text '("def f(): (\n    \"doc\"\n)\n"
+                  "def f(\n    x,\n): (\n    \"doc\"\n)\n"
+                  "def f():\n    (  # note\n        \"Doc.\"\n    )\n"
+                  "def f(): (  # note\n    \"Doc.\"\n)\n"
+                  "def f():\n    # note\n    (\n        \"Doc.\"\n    )\n"))
+    (with-temp-buffer
+      (python-mode)
+      (insert text)
+      (let ((ranges (bragi--python-ranges (point-min) (point-max))))
+        (should (= 1 (length ranges)))
+        (should (member (bragi--python-text (car (car ranges)) (cdr (car ranges)))
+                        '("doc" "Doc.")))))))
+
 (ert-deftest bragi/a-python-docstring-is-the-strings-written-together ()
   "Python joins adjacent string literals into the one docstring."
   (dolist (text '("def f():\n    \"First \" \"second.\"\n"
@@ -1155,7 +1180,11 @@ nobody reads the file they drift in."
                   "def f():\n    (\"Doc.\" + suffix)\n"
                   "def f():\n    x = (\"a\" \"b\")\n"
                   "def f():\n    x = (\"a\"\n         \"b\")\n"
-                  "def f():\n    return (\"a\" \"b\")\n"))
+                  "def f():\n    return (\"a\" \"b\")\n"
+                  "def f():\n    x = foo(\n        \"not doc\"\n    )\n"
+                  "x = (\n    \"not doc\"\n)\n"
+                  "x = {\n    'a': \"value\",\n}\n"
+                  "def f(): (\n    \"Doc.\" + suffix\n)\n"))
     (with-temp-buffer
       (python-mode)
       (insert text)

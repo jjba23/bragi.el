@@ -477,7 +477,7 @@ and the file is read as the program it is:
 
 #+begin_src sh
 maak                # the whole gate: clean, byte-compile, test, lint
-maak test           # the 156 ERT tests
+maak test           # the 157 ERT tests
 maak test -- python # only the tests of the Python reader
 maak compile        # byte-compile the thirteen files, in the order they load
 maak lint           # checkdoc, package-lint and sift, as an archive runs them

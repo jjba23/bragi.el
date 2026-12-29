@@ -238,6 +238,19 @@ A header is written over two or three lines; a statement that goes on for
 more than this is a literal, not a header, and a string inside one is no
 docstring.")
 
+(defun bragi--python-code-end (line-end)
+  "Return where the code of the line ending at LINE-END ends.
+
+A comment that follows code on the line is not code, and the end is before
+it; blanks before the comment or the line's end are left out as well."
+  (save-excursion
+    (goto-char line-end)
+    (let ((state (syntax-ppss)))
+      (when (nth 4 state)
+        (goto-char (nth 8 state))))
+    (skip-chars-backward " \t")
+    (point)))
+
 (defun bragi--python-line-text ()
   "Return the text of the line point is on, without its properties.
 
@@ -245,20 +258,14 @@ A comment that follows code on the line is not code, and is left out, so
 that a bracket inside it is not counted and the colon before it is what
 the code ends with."
   (let* ((start (line-beginning-position))
-         (end (line-end-position))
-         (state (save-excursion (syntax-ppss end)))
-         (stop (if (nth 4 state) (nth 8 state) end)))
-    (buffer-substring-no-properties start stop)))
+         (stop (bragi--python-code-end (line-end-position))))
+    (buffer-substring-no-properties start (max start stop))))
 
 (defun bragi--python-line-ends-in-colon-p ()
   "Return non-nil when the line point is on ends in a colon, blanks aside.
 A comment that follows the colon is not part of the header, and is ignored."
   (save-excursion
-    (end-of-line)
-    (let ((state (syntax-ppss)))
-      (when (nth 4 state)
-        (goto-char (nth 8 state))))
-    (skip-chars-backward " \t")
+    (goto-char (bragi--python-code-end (line-end-position)))
     (eql (char-before) ?:)))
 
 (defun bragi--python-block-above (position)
@@ -317,6 +324,41 @@ whose first non-blank character is `#' are not code."
   (and (string-match-p "\\`[ \t]*\\(?:async[ \t]+\\)?\\(?:def\\|class\\)\\b" text)
        t))
 
+(defun bragi--python-header-before-colon-p (line-beginning position)
+  "Return non-nil when LINE-BEGINNING..POSITION is a definition header.
+POSITION is just after the colon that ends the header on its line.  The
+header may be written over several lines; its lines are gathered back by
+the brackets they hold, as `bragi--python-block-above' gathers the header
+above a docstring."
+  (let* ((first (buffer-substring-no-properties line-beginning position))
+         (depth (bragi--python-bracket-depth first)))
+    (cond
+      ;; An opener still unclosed before the colon is a key of a dictionary
+      ;; or a slice, not the end of a header; only a closing bracket can be
+      ;; one the lines above opened.
+      ((cl-plusp depth) nil)
+      ((zerop depth)
+       (bragi--python-definition-header-p first))
+      (t
+        (let ((lines (list first))
+              (gathered 1))
+          (save-excursion
+            (goto-char line-beginning)
+            (while (and (not (zerop depth))
+                        (< gathered bragi--python-header-lines)
+                        (not (bobp)))
+              (forward-line -1)
+              (unless (or (looking-at-p "[ \t]*$")
+                          (looking-at-p "[ \t]*#"))
+                (let ((text (bragi--python-line-text)))
+                  (push text lines)
+                  (setq depth (+ depth (bragi--python-bracket-depth text))
+                        gathered (1+ gathered))))))
+          (and (zerop depth)
+               (<= gathered bragi--python-header-lines)
+               (bragi--python-definition-header-p
+                (string-join lines "\n"))))))))
+
 (defun bragi--python-docstring-position-p (position)
   "Return non-nil when POSITION is where a docstring expression may start.
 
@@ -340,16 +382,17 @@ line."
          (memq (bragi--python-block-above position) '(module header)))
         ;; `def f(): "Doc."' -- the header is on the expression's own line.
         ((eql (char-before) ?:)
-         (bragi--python-definition-header-p
-          (buffer-substring-no-properties line-beginning (point))))))))
+         (bragi--python-header-before-colon-p line-beginning (point)))))))
 
 (defun bragi--python-opens-before (position)
   "Return (OPENS . START) for the parentheses that wrap POSITION.
 
 OPENS is how many opening parentheses stand between START and POSITION:
-the ones written against the string on its line, and a run of `(' alone on
-the lines above it.  START is the first character of the expression -- the
-outermost `(' or, when there is none, POSITION."
+the ones written before the expression on its line, the ones that end a
+line above it, and a run of `(' alone on a line of its own.  START is the
+first character of the expression -- the outermost `(' or, when there is
+none, POSITION.  A blank or comment line is skipped, and a comment after
+the code of a line is no part of it."
   (save-excursion
     (goto-char position)
     (let ((opens 0)
@@ -361,25 +404,26 @@ outermost `(' or, when there is none, POSITION."
           ((and (> (point) (point-min)) (eql (char-before) ?\())
            (forward-char -1)
            (setq opens (1+ opens)
-                 start (point))
-           (skip-chars-backward " \t\n\r"))
-          ((and (= (point) (line-beginning-position))
-                (> (point) (point-min))
-                (save-excursion
-                  (goto-char (1- (point)))
-                  (skip-chars-backward " \t")
-                  (eql (char-before) ?\())
-                (save-excursion
-                  (goto-char (1- (point)))
-                  (skip-chars-backward " \t(")
-                  (= (point) (line-beginning-position))))
-           (goto-char (1- (point)))
-           (skip-chars-backward " \t")
-           (while (and (> (point) (point-min)) (eql (char-before) ?\())
-             (forward-char -1)
-             (setq opens (1+ opens)
-                   start (point)))
-           (skip-chars-backward " \t\n\r"))
+                 start (point)))
+          ((= (point) (line-beginning-position))
+           (if (<= (point) (point-min))
+             (setq scan nil)
+             ;; Look at the code of the line above, skipping blank and
+             ;; comment lines, for the `(' the expression opens with.
+             (goto-char (1- (point)))
+             (goto-char (bragi--python-code-end (point)))
+             (skip-chars-backward " \t")
+             (cond
+               ((= (point) (line-beginning-position))
+                ;; A blank or comment line: keep going up.
+                nil)
+               ((eql (char-before) ?\()
+                (while (and (> (point) (line-beginning-position))
+                            (eql (char-before) ?\())
+                  (forward-char -1)
+                  (setq opens (1+ opens)
+                        start (point))))
+               (t (setq scan nil)))))
           (t (setq scan nil))))
       (cons opens start))))
 
