@@ -460,6 +460,25 @@ nobody reads the file they drift in."
                       (car (nth 1 ranges)) (cdr (nth 1 ranges)))
                      "Inner docs.")))))
 
+(ert-deftest bragi/a-rust-doc-marker-in-a-string-or-comment-is-no-docstring ()
+  "A `///' written inside a string or a block comment begins no doc comment."
+  (skip-unless (bragi-test--rust-ready-p))
+  (with-temp-buffer
+    (rust-ts-mode)
+    (insert (concat "/// Real docs.\n"
+                    "fn doc() {}\n\n"
+                    "const RAW: &str = r#\"\n/// not a doc comment\n\"#;\n\n"
+                    "/*\n/// not a doc comment in a block comment\n*/\n\n"
+                    "/**\n/// Not a nested doc comment.\nBlock docs.\n*/\n"))
+    (let ((ranges (bragi--rust-ranges (point-min) (point-max))))
+      (should (= 2 (length ranges)))
+      (should (equal (bragi--rust-text
+                      (car (nth 0 ranges)) (cdr (nth 0 ranges)))
+                     "Real docs."))
+      (should (equal (bragi--rust-text
+                      (car (nth 1 ranges)) (cdr (nth 1 ranges)))
+                     "/// Not a nested doc comment.\nBlock docs.")))))
+
 (ert-deftest bragi/a-rust-block-doc-comment-loses-its-gutter ()
   (skip-unless (bragi-test--rust-ready-p))
   (with-temp-buffer
@@ -775,16 +794,67 @@ nobody reads the file they drift in."
     (emacs-lisp-mode)
     (insert (concat "(defun foo (x)\n  \"Do it.\"\n  x)\n\n"
                     "(defvar v 1 \"A value.\")\n\n"
-                    "(defvar w \"Only a docstring.\")\n\n"
+                    "(defvar w \"Only a value.\")\n\n"
                     "(defcustom c 2 \"A setting.\" :type 'integer)\n\n"
                     "(define-minor-mode m \"A mode.\")\n\n"
                     "(defun bare () 1)\n"))
     (let ((ranges (bragi--elisp-ranges (point-min) (point-max))))
-      (should (= 5 (length ranges)))
+      (should (= 4 (length ranges)))
       (should (equal (mapcar (lambda (range)
                                (bragi--elisp-text (car range) (cdr range)))
                              ranges)
-                     '("Do it." "A value." "Only a docstring." "A setting." "A mode."))))))
+                     '("Do it." "A value." "A setting." "A mode."))))))
+
+(ert-deftest bragi/an-elisp-value-string-is-not-a-docstring ()
+  "A string written as a value is the value, not documentation."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert (concat "(defvar w \"Only a value.\")\n\n"
+                    "(defconst c \"Another value.\")\n\n"
+                    "(defvar-local l \"A local value.\")\n"))
+    (should-not (bragi--elisp-ranges (point-min) (point-max)))))
+
+(ert-deftest bragi/an-elisp-keymap-doc-is-read ()
+  "A `defvar-keymap' writes its docstring in the value of `:doc'."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert (concat "(defvar-keymap foo-map\n"
+                    "  :doc \"Keys for foo.\"\n"
+                    "  \"a\" #'foo)\n\n"
+                    "(defvar-keymap bar-map\n"
+                    "  :parent foo-map\n"
+                    "  :doc \"Keys for bar.\"\n"
+                    "  \"b\" #'bar)\n\n"
+                    "(defvar-keymap baz-map\n"
+                    "  :doc (concat \"Not \" \"a string.\")\n"
+                    "  \"c\" #'baz)\n\n"
+                    "(defvar-keymap plain-map\n"
+                    "  \"d\" #'plain)\n"))
+    (let ((ranges (bragi--elisp-ranges (point-min) (point-max))))
+      (should (= 2 (length ranges)))
+      (should (equal (mapcar (lambda (range)
+                               (bragi--elisp-text (car range) (cdr range)))
+                             ranges)
+                     '("Keys for foo." "Keys for bar.")))
+      (should (equal (buffer-substring-no-properties
+                      (car (car ranges)) (cdr (car ranges)))
+                     ":doc \"Keys for foo.\"")))))
+
+(ert-deftest bragi/an-elisp-keymap-doc-is-drawn-in-place ()
+  (skip-unless (bragi-test--markdown-ready-p))
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "(defvar-keymap foo-map\n  :doc \"Keys for foo.\"\n  \"a\" #'foo)\n")
+    (goto-char (point-max))
+    (bragi-mode 1)
+    (bragi--fontify (point-min) (point-max))
+    (should (= 1 (bragi-test--overlays)))
+    (let ((display (overlay-get (cl-find-if
+                                 (lambda (overlay) (overlay-get overlay 'bragi))
+                                 (overlays-in (point-min) (point-max)))
+                                'display)))
+      (should (string-match-p "Keys for foo" display))
+      (should-not (string-match-p ":doc" display)))))
 
 (ert-deftest bragi/an-elisp-docstring-is-read-as-a-string ()
   (with-temp-buffer
@@ -1042,11 +1112,54 @@ nobody reads the file they drift in."
                   "async def f():\n    \"Doc.\"\n"
                   "def f(\n    a,\n    b,\n):\n    \"Doc.\"\n"
                   "@decorator\ndef f():\n    \"Doc.\"\n"
-                  "def f():\n    # A note first.\n    \"Doc.\"\n"))
+                  "def f():\n    # A note first.\n    \"Doc.\"\n"
+                  "def f():  # a note after the colon\n    \"Doc.\"\n"
+                  "class A:  # a note after the class header\n    \"Doc.\"\n"
+                  "def f(x=[1, 2]):  # a note with a ( in it\n    \"Doc.\"\n"))
     (with-temp-buffer
       (python-mode)
       (insert text)
       (should (= 1 (length (bragi--python-ranges (point-min) (point-max))))))))
+
+(ert-deftest bragi/a-python-docstring-is-the-strings-written-together ()
+  "Python joins adjacent string literals into the one docstring."
+  (dolist (text '("def f():\n    \"First \" \"second.\"\n"
+                  "def f():\n    (\"First \"\n     \"second.\")\n"
+                  "def f(): (\"First \" \"second.\")\n"
+                  "def f():\n    (\n        \"First \"\n        \"second.\"\n    )\n"
+                  "def f():\n    \"First \" \\\n        \"second.\"\n"
+                  "def f():\n    (\"First \"  # a comment\n     \"second.\")\n"))
+    (with-temp-buffer
+      (python-mode)
+      (insert text)
+      (let ((ranges (bragi--python-ranges (point-min) (point-max))))
+        (should (= 1 (length ranges)))
+        (should (equal (bragi--python-text (car (car ranges)) (cdr (car ranges)))
+                       "First second."))))))
+
+(ert-deftest bragi/a-python-docstring-reads-each-string-as-written ()
+  "A raw string among the pieces keeps its escapes; the others decode."
+  (with-temp-buffer
+    (python-mode)
+    (insert "def f():\n    r\"First \\n raw. \" \"Read \\nnow.\"\n")
+    (let ((range (car (bragi--python-ranges (point-min) (point-max)))))
+      (should (equal (bragi--python-text (car range) (cdr range))
+                     "First \\n raw. Read \nnow.")))))
+
+(ert-deftest bragi/a-python-string-that-is-no-docstring-stays-source ()
+  "Bytes, f-strings and strings an operator follows are not docstrings."
+  (dolist (text '("def f():\n    b\"Bytes.\"\n"
+                  "def f():\n    f\"Format.\"\n"
+                  "def f():\n    rb\"Bytes.\"\n"
+                  "def f():\n    \"Doc.\" + suffix\n"
+                  "def f():\n    (\"Doc.\" + suffix)\n"
+                  "def f():\n    x = (\"a\" \"b\")\n"
+                  "def f():\n    x = (\"a\"\n         \"b\")\n"
+                  "def f():\n    return (\"a\" \"b\")\n"))
+    (with-temp-buffer
+      (python-mode)
+      (insert text)
+      (should-not (bragi--python-ranges (point-min) (point-max))))))
 
 (ert-deftest bragi/a-string-that-is-not-the-first-thing-is-no-python-docstring ()
   (dolist (text '("x = \"value\"\n"

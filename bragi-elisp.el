@@ -15,8 +15,9 @@
 ;; or the curly quotes a newer file uses -- is code in Markdown.
 ;;
 ;; The string is found here too: it is the one that opens the body of a
-;; `defun', a `defvar', a `defcustom' and the forms beside them, and a string
-;; that is a value is not one.
+;; `defun', a `defvar', a `defcustom' and the forms beside them, and the
+;; value of the `:doc' keyword of a `defvar-keymap'; a string that is a
+;; value is not one.
 
 ;;; Code:
 
@@ -25,7 +26,7 @@
 (defconst bragi--elisp-forms
   '(("defun" 4) ("defmacro" 4) ("defsubst" 4)
     ("cl-defun" 4) ("cl-defmacro" 4) ("cl-defmethod" 4)
-    ("defvar" 3 4) ("defvar-local" 3 4) ("defconst" 3 4)
+    ("defvar" 4) ("defvar-local" 4) ("defconst" 4)
     ("defvaralias" 4)
     ("defcustom" 4) ("defface" 4) ("defgroup" 4)
     ("defalias" 4)
@@ -34,8 +35,8 @@
     ("ert-deftest" 3))
   "The forms that hold a docstring, and at which element it is.
 An element is counted from the head of the form, so a `defun''s docstring
-is its fourth.  A form listed with two numbers may write its value or
-leave it out, as `defvar' does.")
+is its fourth.  A `defvar' writes its value third and its docstring
+fourth: a string written third is the value, not documentation.")
 
 (defun bragi--elisp-element (start index)
   "Read the list at START and return the (BEG . END) of its element INDEX.
@@ -63,11 +64,35 @@ INDEX counts the head as one; nil when the list is too short."
             (buffer-substring-no-properties beg (point)))
           (error nil))))))
 
+(defun bragi--elisp-keymap-doc (form)
+  "Return the (BEG . END) of the `:doc' string of `defvar-keymap' FORM.
+A keymap definition writes its documentation as the value of the `:doc'
+keyword after the map's name and its options, and the range is the
+keyword and the string it names, so a rendering replaces both."
+  (let ((index 3)
+        (found nil)
+        (going t))
+    (while (and going (not found))
+      (let ((element (bragi--elisp-element form index)))
+        (cond
+          ((not element) (setq going nil))
+          ((and (eql (char-after (car element)) ?:)
+                (equal (buffer-substring-no-properties (car element) (cdr element))
+                       ":doc"))
+           (let ((value (bragi--elisp-element form (1+ index))))
+             (if (and value (eql (char-after (car value)) ?\"))
+               (setq found (cons (car element) (cdr value)))
+               (setq going nil))))
+          (t (setq index (1+ index))))))
+    found))
+
 (defun bragi--elisp-ranges (beg end)
   "Return the (BEG . END) of the Emacs Lisp docstrings in BEG..END.
 Only a top-level definition has one, and it is the string that opens the
 body of the form: `defun', `defmacro', `defvar', `defcustom', `defface',
-`define-minor-mode' and the forms beside them."
+`define-minor-mode' and the forms beside them.  A `defvar-keymap'
+documents itself in the value of its `:doc' keyword, and that is the
+string it writes."
   (let ((start (max (point-min)
                     (save-excursion (goto-char beg) (line-beginning-position))))
         (ranges '()))
@@ -91,7 +116,10 @@ body of the form: `defun', `defmacro', `defvar', `defcustom', `defface',
                                        (eql (char-after (car one)) ?\")
                                        one)))
                               indices)))
-                  (when range (push range ranges))))))
+                  (when range (push range ranges)))))
+            (when (equal name "defvar-keymap")
+              (let ((range (bragi--elisp-keymap-doc form)))
+                (when range (push range ranges)))))
           (goto-char (max (point) after)))))
     (nreverse ranges)))
 
@@ -102,7 +130,13 @@ body of the form: `defun', `defmacro', `defvar', `defcustom', `defface',
 keymap that does not exist here is left as it was read."
   (let* ((raw (buffer-substring-no-properties beg end))
          (text (condition-case nil
-                 (read raw)
+                 (let ((value (read raw)))
+                   ;; A `defvar-keymap' range begins with its `:doc'
+                   ;; keyword, and the string it names is the one to read.
+                   (if (eq value :doc)
+                     (let ((at (string-match "\\`:doc\\b" raw)))
+                       (car (read-from-string raw (+ at 4))))
+                     value))
                  (error (substring raw 1 -1)))))
     (condition-case nil
       (substitute-command-keys text)

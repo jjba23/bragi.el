@@ -87,7 +87,9 @@ than guessing.
 A run of `///` lines documents the item below it and a run of `//!` the module
 it is in; either run is one docstring, and `////` is a plain comment that
 happens to begin with three slashes.  A block comment opens with `/**` or
-`/*!` and loses its gutter like a Javadoc one.
+`/*!` and loses its gutter like a Javadoc one.  A `///` written inside a
+string or a block comment begins no doc comment, which is what the syntax
+state at the mark says.
 
 Rustdoc compiles more than it shows, and the reader hides what it hides: a
 line of an example that begins with `# ` is scaffolding and is not shown, and
@@ -179,11 +181,16 @@ not guess.
 ## Python: a docstring, and the reST in it
 
 A Python docstring is the first statement of a module, a function, a class or
-a method, and only one of the strings of a file is that.  The range is found
-by reading the buffer through its quotes and its comments -- a string is
-skipped in one go, a comment to the end of its line -- and then asking what
-the line above the string opens: nothing, and the string is the module's; the
-header of a `def` or a `class`, and it is that body's first statement.
+a method, and only one of the statements of a file is that.  The range is
+found by reading the buffer through its quotes and its comments -- a string is
+skipped in one go, and a `#` comment to the end of its line -- and asking
+where the expression is: the first string of a module has no code above it,
+and a string under the header of a `def` or a `class` is that body's first
+statement; a string after the header's colon on the same line is too.  Python
+joins the string literals written against each other into the one value, and a
+long one is wrapped in parentheses, so the expression is all those literals
+and the parentheses around them.  A `b` or `f` string is not documentation,
+and neither is a string an operator follows.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"darkMode": true, "fontFamily": "monospace", "fontSize": "13px", "background": "#0d1117", "mainBkg": "#0d1117", "primaryColor": "#161b22", "primaryTextColor": "#c9d1d9", "primaryBorderColor": "#30363d", "secondaryColor": "#0d1117", "tertiaryColor": "#0d1117", "lineColor": "#8b949e", "textColor": "#c9d1d9", "edgeLabelBackground": "#0d1117", "clusterBkg": "#0d1117", "clusterBorder": "#30363d"}, "flowchart": {"wrappingWidth": 420, "nodeSpacing": 18, "rankSpacing": 26}}}%%
@@ -194,9 +201,9 @@ flowchart TD
     classDef skip fill:#1a0b0b,stroke:#f85149,stroke-width:2px,color:#ffa198
 
     subgraph canvas ["[ bragi :: a Python string, or not ]"]
-        A["a quote in the buffer"] --> B["bragi--python-docstring-p"]
-        B --> C{"does the string<br/>begin its line?"}
-        C -- no --> Z["a value, or an argument"]
+        A["a quote in the buffer"] --> B["bragi--python-docstring-range"]
+        B --> C{"is every string<br/>a str literal?"}
+        C -- "no: b or f" --> Z["a value, or an argument"]
         C -- yes --> D{"what does the<br/>code above open?"}
         D -- "nothing" --> OK["the module's docstring"]
         D -- "a def or class header" --> OK
@@ -215,14 +222,18 @@ flowchart TD
 ```
 
 The code above a string is read from the nearest line that is neither blank
-nor a comment: a line that ends in a colon opens a block, and its header is
-gathered over as many lines as its brackets need, up to a hundred, so that a
-`def` written over four lines is still one header.  A line that ends
-otherwise opens nothing, and the string under it is a value.
+nor a comment: a line that ends in a colon opens a block -- a comment written
+after the colon is no part of the header, and a bracket written in that comment
+is not counted -- and its header is gathered over as many lines as its brackets
+need, up to a hundred, so that a `def` written over four lines is still one
+header.  A line that ends otherwise opens nothing, and the string under it is
+a value.  A comment after a `def` or a `class` line does not stop it being a
+header.
 
-The text is the string without its prefix and quotes, with its escapes read
-unless it is raw, and with the indentation it shares with the code around it
-taken off.  The reading is reST, the Google style or the NumPy style -- its
+The text is each string of the expression without its prefix and quotes, with
+its escapes read unless that string is raw; the pieces are joined in the order
+they are written, and the indentation the lines share with the code around
+them is taken off.  The reading is reST, the Google style or the NumPy style -- its
 `:param x:`, `:type x:`, `:return:`, `:rtype:` and `:raises:` fields, or its
 `Args:`, `Returns:` and `Raises:` sections -- and all three become the
 headings and bullets an IDE shows.  A role such as `:class:`~foo.Bar`` is the
@@ -233,10 +244,14 @@ would read its `>` as a quotation.
 ## Emacs Lisp: the string the reader sees
 
 Only a definition has a docstring, and it is the string that opens the body of
-the form: `defun`, `defmacro`, `defvar`, `defcustom`, `defface`,
-`define-minor-mode` and the forms beside them, at the element each one writes
-it at (`bragi--elisp-forms`).  A string that is a value is not one, and
-neither is a string in a call.
+the form: `defun`, `defmacro`, `defcustom`, `defface`, `define-minor-mode`
+and the forms beside them, at the element each one writes it at
+(`bragi--elisp-forms`).  A `defvar`, a `defvar-local` and a `defconst` write
+their value third and their docstring fourth, so a string written third is
+still the value: `(defvar w "a value")` documents nothing.  A `defvar-keymap`
+writes its documentation in the value of its `:doc` keyword, and that range is
+the keyword and the string it names.  A string that is a value is not a
+docstring, and neither is a string in a call.
 
 The text is the string as the Emacs reader reads it: its escapes decoded,
 `\[next-line]` shown as the key that runs the command and `\{map}` as the keys

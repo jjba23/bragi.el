@@ -147,13 +147,21 @@ comment is."
       (goto-char beg)
       (beginning-of-line)
       (while (re-search-forward "^[ \t]*\\(///\\|//!\\)" end t)
-        (let ((start (match-beginning 1))
-              (marker (match-string 1)))
+        (let* ((start (match-beginning 1))
+               (after (match-end 1))
+               (marker (match-string-no-properties 1))
+               ;; `syntax-ppss' reads the syntax at START: the same mark
+               ;; written inside a string or a block comment is no doc
+               ;; comment, and the state says where it is.
+               (state (save-excursion (syntax-ppss start)))
+               (inside (nth 8 state)))
           ;; A fourth slash, on this line or before the three, makes it a
           ;; plain comment: Emacs' regexp engine has no lookahead to say so.
-          (when (and (not (eql (char-before start) ?/))
+          (when (and (not (nth 3 state))
+                     (or (null inside) (= inside start))
+                     (not (eql (char-before start) ?/))
                      (if (string= marker "///")
-                       (not (eql (char-after (match-end 1)) ?/))
+                       (not (eql (char-after after) ?/))
                        t))
             (let ((stop (line-end-position)))
               ;; The lines that follow it, while they are the same kind of

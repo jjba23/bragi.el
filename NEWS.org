@@ -5,6 +5,63 @@
 
 All notable changes to this project will be documented in this file.
 
+** v1.11.0 (2026-12-29)
+
+*** Added
+
+- *Python docstrings written as several strings are read.* Python joins the
+  string literals written against each other -- `"First " "second."`, a long
+  one wrapped in parentheses, a raw string beside a decoded one -- into the
+  one value a docstring is, and a rule that took only the string at the quote
+  missed it.  `bragi--python-docstring-range` reads the whole expression and
+  `bragi--python-text` joins and decodes each piece in its own way; a `b` or
+  `f` string, which Python does not read as documentation, is left as source.
+
+- *A `defvar-keymap` is read by its `:doc` string.* The documentation of a
+  keymap is the value of a `:doc` keyword rather than a string after the
+  name, and a `defvar-keymap` now draws it where it is written: two in
+  Magit's `git-commit.el` and 161 across the machine's installed Emacs Lisp
+  packages.
+
+*** Fixed
+
+- *A Rust `///` or `//!` inside a string or a block comment is no doc
+  comment.* The run of line doc comments was found by the regular expression
+  alone, so a `///` line inside a raw string or a comment was drawn as
+  documentation of its own.  The syntax state at the mark now decides, and it
+  is read before the match data moves.
+
+- *A Python header with a trailing comment opens its block.* A `def` or a
+  `class` written as `def f():  # a note` ends in the comment on its line, and
+  the reader took such a line for a statement that opens nothing.  The colon
+  before a trailing comment is what the header ends with now, and a bracket
+  written in the comment is not counted as one the header holds.  With that
+  fix, the reader finds every docstring CPython's `ast` module finds in the
+  machine's 1,304 standard library files: 12,368 of them, with no difference
+  in any file.
+
+- *An Emacs Lisp value string is not a docstring.* `defvar`, `defvar-local`
+  and `defconst` write their value third and their docstring fourth, and the
+  table that says where a form's docstring is listed both elements, so
+  `(defvar w "a value")` drew the value as documentation; Emacs reads no
+  docstring there.  The table names the fourth element only.
+
+*** Changed
+
+- *The suite is a hundred and fifty-six tests.* Seven of them are these
+  fixes: the Rust marker inside a string and a comment, the joined and
+  parenthesized Python docstrings, the strings that are not docstrings, the
+  value strings of `defvar`, the keymap doc that is read and the one that is
+  drawn in place; the Python tests also read a header with a trailing
+  comment.  The README names the suite's count again.
+
+- *The readers were read against the machine's own sources again.* 1,027
+  Emacs Lisp files with 40,938 overlays, 1,304 Python files with 30,304
+  overlays, 1,500 Rust files, 902 Scheme files, 330 TypeScript files including
+  the 2.3MB `lib.dom.d.ts`, 124 JavaScript files, 52 Java files, 12 Haskell
+  files, 54 Nix files, and shell and YAML files -- 5,318 source files and
+  121,901 renderings, with no error.
+
 ** v1.10.1 (2026-12-14)
 
 *** Fixed
